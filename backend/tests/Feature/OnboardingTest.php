@@ -17,12 +17,20 @@ class OnboardingTest extends TestCase
         $admin = $this->reviewer('admin');
         $applicant = $this->applicant();
         $id = $this->actingAs($applicant)->withSession(['auth_provider' => 'doran'])->submit()->assertCreated()->json('application_id');
-        $this->getJson('/api/notifications')->assertForbidden();
+        $this->getJson('/api/notifications')->assertForbidden()->assertSessionMissing('onboarding_revision');
         $this->flushSession();
         $this->actingAs($admin)->withSession(['auth_provider' => 'local'])->getJson('/api/notifications')->assertOk()->assertJsonPath('unread_count', 1)->assertJsonPath('notifications.data.0.title', 'Permohonan Creative baru');
         $this->postJson("/api/auth/creative-approvals/{$id}/decision", ['decision' => 'approved', 'role' => 'creative_designer'])->assertOk();
         $this->flushSession();
-        $this->actingAs($applicant)->withSession(['auth_provider' => 'doran'])->getJson('/api/notifications')->assertOk()->assertJsonPath('unread_count', 1)->assertJsonPath('notifications.data.0.title', 'Permohonan Creative disetujui');
+        $this->actingAs($applicant)->withSession(['auth_provider' => 'doran']);
+        $oldSession = $this->app['session.store']->getId();
+        $this->getJson('/api/notifications')->assertOk()->assertSessionHas('onboarding_revision')
+            ->assertJsonPath('unread_count', 1)->assertJsonPath('notifications.data.0.title', 'Permohonan Creative disetujui');
+        $newSession = $this->app['session.store']->getId();
+        $this->assertNotSame($oldSession, $newSession);
+        $this->withCredentials()->withCookie(config('session.cookie'), $newSession)
+            ->getJson('/api/notifications')->assertOk()->assertSessionHas('onboarding_revision');
+        $this->assertSame($newSession, $this->app['session.store']->getId());
     }
 
     public function test_creative_request_requires_review_and_role(): void
@@ -105,7 +113,16 @@ class OnboardingTest extends TestCase
             ->patchJson($endpoint, ['department_id' => 1])->assertForbidden();
         $this->flushSession();
         $this->actingAs($admin)->withSession(['auth_provider' => 'local'])
-            ->patchJson($endpoint, ['department_id' => 1])->assertOk()->assertJsonPath('status', 'pending');
+            ->patchJson($endpoint, ['department_id' => 1])->assertUnprocessable();
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'department_id' => $other]);
+        $payload = ['department_id' => 1, 'reason' => 'Koreksi divisi yang telah diverifikasi.'];
+        $this->patchJson($endpoint, $payload)->assertOk()->assertJsonPath('status', 'pending');
+        $this->patchJson($endpoint, $payload)->assertConflict();
+        $this->assertDatabaseCount('account_admin_events', 1);
+        $audit = DB::table('account_admin_events')->where('action', 'department')->first();
+        $this->assertSame($admin->id, (int) $audit->actor_id);
+        $this->assertSame($payload['reason'], $audit->reason);
+        $this->assertSame(['from' => $other, 'to' => 1], json_decode($audit->changes, true)['department_id']);
         $this->assertDatabaseHas('creative_approval_requests', ['user_id' => $user->id, 'status' => 'pending']);
     }
 

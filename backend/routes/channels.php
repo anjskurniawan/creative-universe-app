@@ -19,8 +19,7 @@ Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
 
 // Private events contain no message body; the API rechecks access before returning data.
 Broadcast::channel('conversation.{conversation}', function ($user, $conversation) {
-    return \Illuminate\Support\Facades\DB::table('conversation_members')
-        ->where('conversation_id', $conversation)->where('user_id', $user->id)->whereNull('left_at')->exists();
+    return \App\Http\Controllers\DirectMessagesController::canRead((int) $conversation, (int) $user->id);
 });
 
 Broadcast::channel('notifications.{id}', fn ($user, $id) => (int) $user->id === (int) $id);

@@ -13,6 +13,8 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule): void
     {
         $schedule->command('creative:check-operations --scheduled')->hourly()->withoutOverlapping(5)->evenInMaintenanceMode();
+        $schedule->command('creative:retry-notification-broadcasts')->everyMinute()->withoutOverlapping(5);
+        $schedule->command('creative:probe-queue-worker')->everyFiveMinutes()->withoutOverlapping(5);
     }
 
     /**

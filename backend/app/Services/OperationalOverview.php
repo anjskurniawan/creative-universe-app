@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\RecordQueueWorkerProbe;
 use DateTimeImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
@@ -38,7 +39,21 @@ class OperationalOverview
             ];
         });
 
-        return ['latest' => $history->first(), 'history' => $history->all(), 'services' => self::SERVICES];
+        $observed = DB::table('service_checks')->whereIn('service_code', self::SERVICES)
+            ->selectRaw("service_code, MAX(CASE WHEN status = 'healthy' THEN checked_at END) AS last_success_at,
+                MAX(CASE WHEN status = 'failed' THEN checked_at END) AS last_failure_at")
+            ->groupBy('service_code')->get()->keyBy('service_code');
+        $observations = [];
+        foreach (self::SERVICES as $service) {
+            $row = $observed->get($service);
+            $observations[$service] = [
+                'last_success_at' => $row?->last_success_at ? Carbon::parse($row->last_success_at)->toIso8601String() : null,
+                'last_failure_at' => $row?->last_failure_at ? Carbon::parse($row->last_failure_at)->toIso8601String() : null,
+            ];
+        }
+
+        return ['latest' => $history->first(), 'history' => $history->all(), 'services' => self::SERVICES,
+            'observations' => $observations];
     }
 
     public function run(string $source, ?int $actorUserId = null): ?array
@@ -121,25 +136,51 @@ class OperationalOverview
 
     private function queue(): array
     {
-        $queue = config('queue.connections.'.config('queue.default'), []);
+        $name = config('queue.default');
+        $queue = config('queue.connections.'.$name, []);
         $driver = $queue['driver'] ?? null;
         if ($driver === null) {
             return $this->result('unavailable', 'queue_unconfigured');
         }
+
+        $queueName = $queue['queue'] ?? null;
+        $observedAt = $driver !== 'sync' && is_string($queueName) && $queueName !== ''
+            ? Cache::get(RecordQueueWorkerProbe::key($name, $queueName)) : null;
+        $worker = match (true) {
+            $driver === 'sync' => 'not_applicable',
+            ! is_int($observedAt) => 'unobserved',
+            $observedAt < now()->subMinutes(config('operations.queue_worker_stale_minutes'))->timestamp => 'stale',
+            default => 'observed',
+        };
+        $details = [
+            'driver' => $driver,
+            'worker_status' => $worker,
+            'worker_observed_at' => is_int($observedAt) ? Carbon::createFromTimestamp($observedAt)->utc()->toIso8601String() : null,
+        ];
+
         if ($driver !== 'database') {
-            return $this->result('unavailable', $driver === 'sync' ? 'queue_runs_sync' : 'queue_probe_unsupported', ['driver' => $driver]);
+            return $this->result('unavailable', $driver === 'sync' ? 'queue_runs_sync' : 'queue_probe_unsupported', $details);
         }
 
         $connection = DB::connection($queue['connection'] ?? null);
         if (! $connection->getSchemaBuilder()->hasTable($queue['table'])) {
-            return $this->result('failed', 'queue_table_missing', ['driver' => $driver]);
+            return $this->result('failed', 'queue_table_missing', $details);
         }
         $pending = $connection->table($queue['table'])->whereNull('reserved_at')->count();
         $threshold = filter_var(config('operations.queue_pending_warning'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $warn = $threshold !== false && $pending >= $threshold;
+        if ($warn) {
+            [$status, $code] = ['warning', 'queue_pending_threshold'];
+        } else {
+            [$status, $code] = match ($worker) {
+                'observed' => ['healthy', 'queue_worker_observed'],
+                'stale' => ['warning', 'queue_worker_stale'],
+                default => ['unavailable', 'queue_worker_unobserved'],
+            };
+        }
 
-        return $this->result($warn ? 'warning' : 'healthy', $warn ? 'queue_pending_threshold' : 'queue_table_responded', [
-            'driver' => $driver, 'pending' => $pending, 'warning_threshold' => $threshold === false ? null : $threshold,
+        return $this->result($status, $code, $details + [
+            'pending' => $pending, 'warning_threshold' => $threshold === false ? null : $threshold,
         ]);
     }
 
@@ -171,15 +212,25 @@ class OperationalOverview
         if (! is_array($record) || ! in_array($record['status'] ?? null, ['success', 'failed'], true)
             || ! in_array($record['scope'] ?? null, ['database', 'files', 'database_and_files'], true)
             || ! $this->validTimestamp($record['completed_at'] ?? null)
-            || (isset($record['restore_tested_at']) && ! $this->validTimestamp($record['restore_tested_at']))) {
+            || (isset($record['restore_tested_at']) && ! $this->validTimestamp($record['restore_tested_at']))
+            || (isset($record['restore_status']) && (! isset($record['restore_tested_at'])
+                || ! in_array($record['restore_status'], ['success', 'failed'], true)))) {
             return $this->result('failed', 'backup_status_invalid');
         }
         $restored = $record['restore_tested_at'] ?? null;
         $succeeded = $record['status'] === 'success';
+        $restoreStatus = $record['restore_status'] ?? ($restored === null ? null : 'success');
+        if ($succeeded && $restoreStatus === 'failed') {
+            return $this->result('failed', 'backup_restore_failed', [
+                'scope' => $record['scope'], 'completed_at' => $record['completed_at'],
+                'restore_tested_at' => $restored, 'restore_status' => $restoreStatus,
+            ]);
+        }
 
         return $this->result($succeeded ? ($restored === null ? 'warning' : 'healthy') : 'failed',
             $succeeded ? ($restored === null ? 'backup_restore_unreported' : 'backup_reported') : 'backup_failed', [
                 'scope' => $record['scope'], 'completed_at' => $record['completed_at'], 'restore_tested_at' => $restored,
+                'restore_status' => $restoreStatus,
             ]);
     }
 

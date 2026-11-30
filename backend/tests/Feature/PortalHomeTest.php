@@ -25,6 +25,9 @@ class PortalHomeTest extends TestCase
         $pending = $this->actingAs($user)->withSession(['auth_provider' => 'doran'])
             ->getJson('/api/home')->assertOk()->assertJsonPath('screen', 'onboarding');
         $this->assertContains('onboarding', $pending->json('actions'));
+        $pending->assertJsonPath('modules', []);
+        $this->getJson('/api/home?target_type=support_ticket&target_id=1')->assertOk()
+            ->assertJsonPath('resume.status', 'onboarding_required');
         $this->assertNotContains('messages', $pending->json('actions'));
 
         DB::table('onboarding_states')->where('user_id', $user->id)->update(['status' => 'completed']);
@@ -36,6 +39,11 @@ class PortalHomeTest extends TestCase
             ->assertJsonPath('screen', 'user')->assertJsonPath('summary.unread_notifications', 0)
             ->assertJsonMissingPath('summary.pending_creative_approvals');
         $this->assertContains('messages', $standard->json('actions'));
+        $standardModules = collect($standard->json('modules'))->keyBy('code');
+        $this->assertSame('available', $standardModules['messages']['status']);
+        $this->assertSame('not_released', $standardModules['creative_space_assessment']['status']);
+        $this->assertSame([], $standardModules['creative_space_assessment']['actions']);
+        $this->assertFalse($standardModules->has('form_builder'));
         $this->assertNotContains('creative_approvals', $standard->json('actions'));
         $this->assertNotContains('leadership_dashboard', $standard->json('actions'));
         $this->getJson('/api/creative-leadership/dashboard')->assertForbidden();
@@ -50,14 +58,55 @@ class PortalHomeTest extends TestCase
         $this->getJson('/api/admin/dashboard')->assertForbidden();
         $this->getJson('/api/auth/creative-approvals')->assertOk();
         $this->assertContains('leadership_dashboard', $reviewer->json('actions'));
+        $reviewerModules = collect($reviewer->json('modules'))->keyBy('code');
+        $this->assertTrue($reviewerModules->has('odcs_design'));
+        $this->assertFalse($reviewerModules->has('odcs_video_photo'));
+        $this->assertTrue($reviewerModules->has('form_builder'));
         $this->getJson('/api/creative-leadership/dashboard')->assertOk()
             ->assertJsonPath('role', 'spv_creative_designer')
-            ->assertJsonPath('pending_creative_approvals', 0);
+            ->assertJsonPath('pending_creative_approvals', 0)
+            ->assertJsonPath('open_support_tickets', 0);
 
         DB::table('user_roles')->where('user_id', $user->id)->update(['ended_at' => now()]);
         $this->assignRole($user, 'manager_creative_production');
         $this->getJson('/api/creative-leadership/dashboard')->assertOk()
             ->assertJsonPath('role', 'manager_creative_production');
+    }
+
+    public function test_home_resume_checks_current_object_access_and_never_accepts_redirect_urls(): void
+    {
+        $reporter = User::factory()->create();
+        $other = User::factory()->create();
+        foreach ([$reporter, $other] as $user) {
+            DB::table('auth_identities')->insert([
+                'user_id' => $user->id, 'provider' => 'doran',
+                'provider_subject' => (string) $user->id, 'username' => 'home-target-'.$user->id,
+            ]);
+            DB::table('onboarding_states')->insert(['user_id' => $user->id, 'status' => 'completed', 'submitted_at' => now()]);
+            $this->assignRole($user, 'user');
+        }
+        $ticket = DB::table('support_tickets')->insertGetId([
+            'reporter_user_id' => $reporter->id, 'client_request_id' => (string) \Illuminate\Support\Str::uuid(),
+            'module_code' => 'home', 'summary' => 'Tiket', 'description' => 'Data privat',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $path = '/api/home?target_type=support_ticket&target_id='.$ticket;
+        $this->getJson($path)->assertUnauthorized();
+        $this->actingAs($reporter)->getJson($path)->assertOk()
+            ->assertJsonPath('resume.path', '/api/support/tickets/'.$ticket)
+            ->assertJsonPath('resume.method', 'GET');
+        $this->actingAs($other)->getJson($path)->assertOk()->assertJsonPath('resume', ['status' => 'unavailable']);
+        $this->getJson('/api/home?target_type=https%3A%2F%2Fexample.invalid&target_id=1')->assertUnprocessable();
+        $this->getJson('/api/home?target_type=conversation')->assertUnprocessable();
+        app(\App\Services\NotificationCenter::class)->record('support', 'fixture', '1', 'support_ticket', (string) $ticket, 'Fixture', [$reporter->id]);
+        $notificationId = DB::table('notifications')->value('id');
+        $notification = '/api/home?target_type=notification&target_id='.$notificationId;
+        $this->actingAs($reporter)->getJson($notification)->assertOk()
+            ->assertJsonPath('resume.path', '/api/notifications/'.$notificationId.'/open')
+            ->assertJsonPath('resume.method', 'POST');
+        $this->assertNull(DB::table('notification_recipients')->where('notification_id', $notificationId)->value('read_at'));
+        DB::table('support_tickets')->where('id', $ticket)->update(['reporter_user_id' => $other->id]);
+        $this->getJson($notification)->assertOk()->assertJsonPath('resume.status', 'unavailable');
     }
 
     public function test_admin_dashboard_requires_active_local_admin_and_counts_pending_requests(): void
@@ -99,11 +148,57 @@ class PortalHomeTest extends TestCase
             ->assertJsonPath('total', 1)->assertJsonPath('data.0.action', 'suspended')
             ->assertJsonMissingPath('data.0.reason');
         $this->getJson($activity.'?from=2026-11-27&to=2026-11-26')->assertUnprocessable();
-        $this->assertContains('admin_dashboard', $this->getJson('/api/home')->json('actions'));
+        $ticket = $this->postJson('/api/support/tickets', [
+            'client_request_id' => (string) \Illuminate\Support\Str::uuid(),
+            'module_code' => 'home',
+            'summary' => 'Kendala Home',
+            'description' => 'Catatan privat laporan.',
+        ])->assertCreated()->json('id');
+        $this->getJson('/api/admin/dashboard')->assertJsonPath('open_support_tickets', 1);
+        $this->getJson($activity.'?source=support&target_id='.$admin->id)
+            ->assertOk()->assertJsonPath('data.0.ticket_id', $ticket)->assertJsonPath('data.0.action', 'open')
+            ->assertJsonMissingPath('data.0.description');
+        $actions = $this->getJson('/api/home')->json('actions');
+        $this->assertContains('admin_dashboard', $actions);
+        $this->assertContains('help_and_support', $actions);
         $this->getJson('/api/creative-leadership/dashboard')->assertForbidden();
         DB::table('user_roles')->where('user_id', $admin->id)->update(['ended_at' => now()]);
         $this->getJson('/api/admin/dashboard')->assertForbidden();
         $this->getJson('/api/admin/dashboard/activity')->assertForbidden();
+    }
+
+    public function test_admin_can_read_grouped_broadcast_incident_when_pusher_is_failing(): void
+    {
+        $admin = User::factory()->create();
+        $reporter = User::factory()->create();
+        $this->assignRole($admin, 'admin');
+        DB::table('auth_identities')->insert([
+            'user_id' => $admin->id, 'provider' => 'local', 'provider_subject' => 'incident-admin',
+            'username' => 'incident-admin', 'password_hash' => 'fixture-hash',
+        ]);
+        $path = '/api/admin/dashboard/broadcast-incidents';
+        $this->actingAs($reporter)->getJson($path)->assertForbidden();
+
+        $chat = DB::table('conversations')->insertGetId(['kind' => 'direct', 'status' => 'active', 'created_at' => now()]);
+        \Illuminate\Support\Facades\Event::listen(\App\Events\ConversationUpdated::class,
+            fn () => throw new \RuntimeException('Broadcast fixture'));
+        $service = app(\App\Services\ConversationBroadcasts::class);
+        foreach (['a', 'b'] as $client) {
+            $message = DB::table('messages')->insertGetId([
+                'conversation_id' => $chat, 'sender_user_id' => $reporter->id, 'body' => 'Fixture',
+                'kind' => 'text', 'client_send_id' => $client, 'sent_at' => now(),
+            ]);
+            $service->record($message, $chat);
+        }
+        for ($attempt = 0; $attempt < 4; $attempt++) {
+            $this->assertSame(2, $service->run());
+            $this->travel(10)->minutes();
+        }
+        $this->assertSame(0, $service->run());
+        $this->assertSame(2, DB::table('conversation_broadcasts')->where('status', 'exhausted')->count());
+        $this->actingAs($admin)->withSession(['auth_provider' => 'local'])->getJson($path)->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.channel', 'conversation')
+            ->assertJsonPath('data.0.failed_signals', 2)->assertJsonMissingPath('data.0.message_id');
     }
 
     private function assignRole(User $user, string $code): void

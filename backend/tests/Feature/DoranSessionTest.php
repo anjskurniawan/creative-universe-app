@@ -61,6 +61,50 @@ class DoranSessionTest extends TestCase
         $this->assertDatabaseHas('users', ['id' => $other->id, 'email' => 'fixture@example.test']);
     }
 
+    public function test_provider_http_failure_records_only_safe_reason_code(): void
+    {
+        $this->configureDoran();
+        Http::fake(['https://doran.example.test/*' => Http::response(['detail' => 'private upstream fixture'], 503)]);
+        $this->postJson('/api/auth/doran/login', ['username' => 'fixture', 'password' => 'fixture-password'])
+            ->assertServiceUnavailable()->assertDontSee('private upstream fixture')->assertDontSee('fixture-password');
+        $this->assertDatabaseHas('auth_audit_events', [
+            'user_id' => null, 'provider' => 'doran', 'outcome' => 'failed', 'reason_code' => 'provider_http_503',
+        ]);
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_connection_timeout_is_distinguished_from_provider_response(): void
+    {
+        $this->configureDoran();
+        Http::fake(['https://doran.example.test/*' => function () {
+            $cause = new \GuzzleHttp\Exception\ConnectException('private raw transport fixture',
+                new \GuzzleHttp\Psr7\Request('POST', 'https://doran.example.test/login'), null, ['errno' => 28]);
+            throw new \Illuminate\Http\Client\ConnectionException('private raw transport fixture', 0, $cause);
+        }]);
+        $this->postJson('/api/auth/doran/login', ['username' => 'fixture', 'password' => 'fixture-password'])
+            ->assertServiceUnavailable()->assertDontSee('private raw transport fixture');
+        $this->assertDatabaseHas('auth_audit_events', [
+            'user_id' => null, 'provider' => 'doran', 'outcome' => 'failed', 'reason_code' => 'provider_timeout',
+        ]);
+    }
+
+    public function test_audit_distinguishes_provider_rejection_from_unknown_response_shape(): void
+    {
+        $this->configureDoran();
+        $responses = Http::sequence()
+            ->push(['status' => false, 'detail' => 'sensitive upstream fixture'])
+            ->push(['unexpected' => true])
+            ->push(['detail' => 'sensitive upstream fixture'], 422)
+            ->push([], 401);
+        Http::fake(['https://doran.example.test/*' => $responses]);
+        foreach (['provider_login_rejected', 'provider_unrecognized_login_status', 'provider_http_422', 'invalid_credentials'] as $reason) {
+            $this->postJson('/api/auth/doran/login', ['username' => 'fixture', 'password' => 'fixture-password'])
+                ->assertUnauthorized()->assertDontSee('sensitive upstream fixture');
+            $this->assertDatabaseHas('auth_audit_events', ['reason_code' => $reason, 'user_id' => null]);
+        }
+        $this->assertDatabaseCount('users', 0);
+    }
+
     private function configureDoran(): void
     {
         config([

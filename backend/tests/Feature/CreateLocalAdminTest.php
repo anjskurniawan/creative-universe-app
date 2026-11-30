@@ -69,4 +69,37 @@ class CreateLocalAdminTest extends TestCase
         $this->assertDatabaseCount('auth_identities', 0);
         $this->assertDatabaseCount('user_roles', 0);
     }
+
+    public function test_operator_can_recover_last_admin_and_invalidate_old_credentials(): void
+    {
+        $this->artisan('account:create-local-admin')
+            ->expectsQuestion('Nama lengkap', 'Admin Uji')
+            ->expectsQuestion('Username lokal', 'admin.uji')
+            ->expectsQuestion('Kata sandi (minimal 6 karakter)', 'old-fixture')
+            ->expectsQuestion('Ulangi kata sandi', 'old-fixture')
+            ->assertSuccessful();
+        $admin = \App\Models\User::query()->sole();
+        $admin->createToken('old-device');
+        $login = ['username' => 'admin.uji', 'password' => 'old-fixture'];
+        $this->postJson('/api/auth/local/login', $login)->assertOk();
+
+        $this->artisan('account:recover-last-local-admin', ['account' => $admin->id + 1])->assertFailed();
+        $this->artisan('account:recover-last-local-admin', ['account' => $admin->id])
+            ->expectsConfirmation('Pulihkan kata sandi akun #'.$admin->id.' dan cabut sesi serta token lamanya?', 'yes')
+            ->expectsQuestion('Kata sandi baru', 'new-fixture')
+            ->expectsQuestion('Ulangi kata sandi baru', 'new-fixture')
+            ->assertSuccessful();
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+        $this->assertSame(0, DB::table('account_device_sessions')->where('user_id', $admin->id)->whereNull('revoked_at')->count());
+        $this->assertDatabaseHas('operational_audit_events', [
+            'action' => 'recover_last_local_admin', 'actor_user_id' => null,
+            'target_user_id' => $admin->id, 'source' => 'cli', 'status' => 'succeeded',
+        ]);
+        $this->assertStringNotContainsString('new-fixture', json_encode(DB::table('operational_audit_events')->first()));
+        $this->actingAs($admin->fresh())->withSession(['auth_provider' => 'local', 'account_session_version' => 0])
+            ->getJson('/api/auth/me')->assertUnauthorized();
+        $this->postJson('/api/auth/local/login', $login)->assertUnauthorized();
+        $this->postJson('/api/auth/local/login', array_replace($login, ['password' => 'new-fixture']))->assertOk();
+    }
 }

@@ -87,17 +87,6 @@ class OnboardingController extends Controller
         return response()->json($result, 201)->header('Cache-Control', 'private, no-store');
     }
 
-    public function leadershipDashboard(Request $request): JsonResponse
-    {
-        $role = $this->reviewerRole($request);
-        abort_unless(in_array($role, ['manager_creative_production', 'spv_creative_designer'], true), 403);
-
-        return response()->json([
-            'role' => $role,
-            'pending_creative_approvals' => DB::table('creative_approval_requests')->where('status', 'pending')->count(),
-        ])->header('Cache-Control', 'private, no-store');
-    }
-
     public function index(Request $request): JsonResponse
     {
         $this->reviewerRole($request);

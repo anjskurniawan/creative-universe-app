@@ -67,10 +67,6 @@ class LocalSessionController extends Controller
             $status = DB::table('onboarding_states')->where('user_id', $userId)->value('status') ?? 'incomplete';
             $role = $status === 'completed' ? DB::table('user_roles')->join('roles', 'roles.id', '=', 'user_roles.role_id')
                 ->where('user_id', $userId)->whereNull('ended_at')->latest('user_roles.id')->value('roles.code') : null;
-            if ($role && ! $request->session()->get('onboarding_completed')) {
-                $request->session()->regenerate();
-                $request->session()->put('onboarding_completed', true);
-            }
 
             return response()->json([
                 'id' => $userId, 'name' => $request->user()->name, 'username' => $doran->username,
@@ -115,6 +111,7 @@ class LocalSessionController extends Controller
 
         return response()->json([
             'pending_creative_approvals' => DB::table('creative_approval_requests')->where('status', 'pending')->count(),
+            'open_support_tickets' => DB::table('support_tickets')->where('status', 'open')->count(),
             'accounts' => [
                 'active' => (int) ($accounts['active'] ?? 0),
                 'suspended' => (int) ($accounts['suspended'] ?? 0),
@@ -207,11 +204,26 @@ class LocalSessionController extends Controller
         return response()->json(['latest' => $result], 201)->header('Cache-Control', 'private, no-store');
     }
 
+    public function broadcastIncidents(Request $request): JsonResponse
+    {
+        $this->checkDirectoryAccess($request);
+        $notifications = DB::table('notification_broadcast_failures')->where('status', 'exhausted')
+            ->selectRaw("'notification' AS channel, last_failed_at");
+        $conversations = DB::table('conversation_broadcasts')->where('status', 'exhausted')
+            ->selectRaw("'conversation' AS channel, last_failed_at");
+        $incidents = DB::query()->fromSub($notifications->unionAll($conversations), 'failed_signals')
+            ->selectRaw('channel, DATE(last_failed_at) AS incident_date, COUNT(*) AS failed_signals, MAX(last_failed_at) AS last_failed_at')
+            ->groupBy('channel')->groupByRaw('DATE(last_failed_at)')
+            ->orderByDesc('incident_date')->orderBy('channel')->paginate(25);
+
+        return response()->json($incidents)->header('Cache-Control', 'private, no-store');
+    }
+
     public function dashboardActivity(Request $request): JsonResponse
     {
         $this->checkDirectoryAccess($request);
         $filters = $request->validate([
-            'source' => ['nullable', 'in:account,access,onboarding,login'],
+            'source' => ['nullable', 'in:account,access,onboarding,login,support,notification'],
             'actor_id' => ['nullable', 'integer', 'min:1'],
             'target_id' => ['nullable', 'integer', 'min:1'],
             'outcome' => ['nullable', 'in:success,failed'],
@@ -220,21 +232,29 @@ class LocalSessionController extends Controller
         ]);
 
         $management = DB::table('account_admin_events')->selectRaw(
-            "id, 'account' as source, actor_id, user_id as target_id, action, 'success' as outcome, created_at"
+            "id, 'account' as source, actor_id, user_id as target_id, action, 'success' as outcome, created_at, NULL as ticket_id"
         );
         $access = DB::table('account_access_events')->selectRaw(
-            "id, 'access' as source, actor_id, user_id as target_id, new_status as action, 'success' as outcome, created_at"
+            "id, 'access' as source, actor_id, user_id as target_id, new_status as action, 'success' as outcome, created_at, NULL as ticket_id"
         );
         $approval = DB::table('creative_approval_requests')->where('status', 'approved')->whereNotNull('decided_at')->selectRaw(
-            "id, 'onboarding' as source, decided_by_user_id as actor_id, user_id as target_id, status as action, 'success' as outcome, decided_at as created_at"
+            "id, 'onboarding' as source, decided_by_user_id as actor_id, user_id as target_id, status as action, 'success' as outcome, decided_at as created_at, NULL as ticket_id"
         );
         $login = DB::table('auth_audit_events')->selectRaw(
-            "id, 'login' as source, user_id as actor_id, user_id as target_id, provider as action, outcome, created_at"
+            "id, 'login' as source, user_id as actor_id, user_id as target_id, provider as action, outcome, created_at, NULL as ticket_id"
         );
-        $activity = DB::query()->fromSub($management->unionAll($access)->unionAll($approval)->unionAll($login), 'activity');
+        $support = DB::table('support_ticket_events as support_event')
+            ->join('support_tickets as ticket', 'ticket.id', '=', 'support_event.ticket_id')->selectRaw(
+                "support_event.id, 'support' as source, support_event.actor_user_id as actor_id, ticket.reporter_user_id as target_id, support_event.new_status as action, 'success' as outcome, support_event.created_at, support_event.ticket_id"
+            );
+        $broadcasts = DB::table('notification_broadcast_failures')->where('attempts', '>', 0)->selectRaw(
+            "id, 'notification' as source, NULL as actor_id, user_id as target_id, status as action, 'failed' as outcome, last_failed_at as created_at, NULL as ticket_id"
+        );
+        $activity = DB::query()
+            ->fromSub($management->unionAll($access)->unionAll($approval)->unionAll($login)->unionAll($support)->unionAll($broadcasts), 'activity');
         foreach (['source', 'actor_id', 'target_id', 'outcome'] as $field) {
             if (isset($filters[$field])) {
-                $activity->where($field, $filters[$field]);
+                $activity->where($field, in_array($field, ['actor_id', 'target_id'], true) ? (int) $filters[$field] : $filters[$field]);
             }
         }
         if (isset($filters['from'])) {

@@ -26,7 +26,10 @@ class DepartmentChangeController extends Controller
         } else {
             abort_unless($request->session()->get('auth_provider') === 'doran', 403);
         }
-        $data = $request->validate(['department_id' => ['required', 'integer', Rule::exists('departments', 'id')]]);
+        $data = $request->validate([
+            'department_id' => ['required', 'integer', Rule::exists('departments', 'id')],
+            'reason' => [$user === null ? 'prohibited' : 'required', 'string', 'max:1000'],
+        ]);
 
         $notifyUsers = [];
         $result = DB::transaction(function () use ($target, $actor, $data, &$notifyUsers) {
@@ -39,11 +42,11 @@ class DepartmentChangeController extends Controller
             $department = DB::table('departments')->where('id', $data['department_id'])->first();
             $creative = $department->code === 'creative';
             $now = now();
-            DB::table('user_roles')->where('user_id', $target)->whereNull('ended_at')->update(['ended_at' => $now]);
+            $endedRoles = DB::table('user_roles')->where('user_id', $target)->whereNull('ended_at')->update(['ended_at' => $now]);
             if (! $creative) {
                 DB::table('creative_memberships')->where('user_id', $target)->whereNull('ended_at')->update(['ended_at' => $now]);
             }
-            DB::table('user_permissions')->where('user_id', $target)->whereNull('ended_at')->update(['ended_at' => $now]);
+            $endedPermissions = DB::table('user_permissions')->where('user_id', $target)->whereNull('ended_at')->update(['ended_at' => $now]);
             DB::table('users')->where('id', $target)->update(['department_id' => $department->id, 'updated_at' => $now]);
             DB::table('onboarding_states')->updateOrInsert(['user_id' => $target], [
                 'status' => $creative ? 'pending' : 'completed', 'submitted_at' => $now, 'completed_at' => $creative ? null : $now,
@@ -61,6 +64,19 @@ class DepartmentChangeController extends Controller
                 ]);
             }
 
+            if (isset($data['reason'])) {
+                DB::table('account_admin_events')->insert([
+                    'actor_id' => $actor, 'user_id' => $target, 'action' => 'department',
+                    'reason' => $data['reason'], 'created_at' => $now,
+                    'changes' => json_encode([
+                        'department_id' => ['from' => $account->department_id, 'to' => $department->id],
+                        'ended_roles' => $endedRoles, 'ended_permissions' => $endedPermissions,
+                        'onboarding_status' => $creative ? 'pending' : 'completed',
+                        'creative_application_id' => $id,
+                    ], JSON_THROW_ON_ERROR),
+                ]);
+            }
+
             if ($id) {
                 $notifyUsers = app(\App\Services\NotificationCenter::class)->reviewers((int) $target);
                 app(\App\Services\NotificationCenter::class)->record('onboarding', 'creative.requested', (string) $id, 'creative_approval', (string) $id, 'Permohonan Creative baru', $notifyUsers);
@@ -70,7 +86,7 @@ class DepartmentChangeController extends Controller
 
         app(\App\Services\NotificationCenter::class)->signal($notifyUsers);
         if ($target === $actor) {
-            $request->session()->forget('onboarding_completed');
+            $request->session()->forget('onboarding_revision');
             if ($result['application_id']) {
                 $request->session()->put('creative_application_id', $result['application_id']);
             }

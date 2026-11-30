@@ -45,6 +45,20 @@ class EnsureAccountAccess
             $device->update(['last_activity_at' => now()]);
         }
 
+        if ($request->hasSession() && $request->session()->get('auth_provider') === 'doran') {
+            $onboarding = DB::table('onboarding_states')->where('user_id', $user->id)
+                ->first(['status', 'submitted_at', 'completed_at']);
+            if ($onboarding?->status === 'completed') {
+                $revision = $onboarding->completed_at ?? $onboarding->submitted_at;
+                if ($request->session()->get('onboarding_revision') !== $revision) {
+                    $request->session()->regenerate(true);
+                    $request->session()->put('onboarding_revision', $revision);
+                }
+            } else {
+                $request->session()->forget('onboarding_revision');
+            }
+        }
+
         return $next($request);
     }
 }

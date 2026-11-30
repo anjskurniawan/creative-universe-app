@@ -25,6 +25,10 @@ class ReviewOnboarding extends Command
 
     private ?int $adminId = null;
 
+    private $notificationControl = null;
+
+    private ?int $activeConversation = null;
+
     public function choice($question, array $choices, $default = null, $attempts = null, $multiple = false)
     {
         if ($multiple || $choices === [] || ! $this->input->isInteractive()) {
@@ -162,19 +166,24 @@ class ReviewOnboarding extends Command
                     proc_terminate($notificationWorker);
                     proc_close($notificationWorker);
                     $notificationWorker = null;
+                    $this->closeNotificationControl();
                 }
                 if ($showOnboarding) {
                     $this->showOnboarding();
                     continue;
                 }
 
-                if (is_resource($notificationWorker) && ! proc_get_status($notificationWorker)['running']) { proc_close($notificationWorker); $notificationWorker = null; }
+                if (is_resource($notificationWorker) && ! proc_get_status($notificationWorker)['running']) {
+                    proc_close($notificationWorker);
+                    $notificationWorker = null;
+                    $this->closeNotificationControl();
+                }
                 if (! is_resource($notificationWorker) && in_array('notifications', $actions, true)) {
                     $pipes = [];
                     $notificationWorker = proc_open(['node', base_path('scripts/notifications-realtime.cjs')], [0 => ['pipe', 'r'], 1 => STDOUT, 2 => STDERR], $pipes, base_path(), null, ['bypass_shell' => true]);
                     if (is_resource($notificationWorker)) {
                         fwrite($pipes[0], json_encode(['base' => $this->base, 'user_id' => $login->json('id'), 'cookies' => $this->cookies->toArray(), 'parent' => getmypid(), 'key' => config('broadcasting.connections.pusher.key'), 'cluster' => env('PUSHER_APP_CLUSTER')], JSON_THROW_ON_ERROR)."\n");
-                        fclose($pipes[0]);
+                        $this->notificationControl = $pipes[0];
                     }
                 }
                 $labels = [
@@ -186,6 +195,7 @@ class ReviewOnboarding extends Command
                     'onboarding' => 'Onboarding saya',
                     'change_department' => 'Pindah divisi',
                     'manage_roles' => 'Kelola role',
+                    'help_and_support' => 'Help and Support',
                     'admin_dashboard' => 'Dashboard Admin',
                     'leadership_dashboard' => 'Dashboard Pimpinan Creative',
                     'account_list' => 'Daftar akun',
@@ -226,6 +236,9 @@ class ReviewOnboarding extends Command
                         break;
                     case 'notifications':
                         $this->notificationsMenu();
+                        break;
+                    case 'help_and_support':
+                        $this->supportMenu();
                         break;
                     case 'messages':
                         $this->messagesMenu();
@@ -285,8 +298,24 @@ class ReviewOnboarding extends Command
 
             return 130;
         } finally {
+            $this->closeNotificationControl();
             if (is_resource($notificationWorker)) { proc_terminate($notificationWorker); proc_close($notificationWorker); }
             $server->stop();
+        }
+    }
+
+    private function closeNotificationControl(): void
+    {
+        if (is_resource($this->notificationControl)) {
+            fclose($this->notificationControl);
+        }
+        $this->notificationControl = null;
+    }
+
+    private function notifyActiveConversation(?int $id): void
+    {
+        if (is_resource($this->notificationControl)) {
+            @fwrite($this->notificationControl, json_encode(['active_conversation' => $id], JSON_THROW_ON_ERROR)."\n");
         }
     }
 
@@ -300,18 +329,193 @@ class ReviewOnboarding extends Command
 
             $scope = $dashboard->json('role') === 'spv_creative_designer' ? 'SPV Design' : 'Manajer Creative Production';
             $this->line('Cakupan: '.$scope);
-            $this->line('Persetujuan Creative menunggu: '.$dashboard->json('pending_creative_approvals'));
+            $this->table(['Ringkasan', 'Jumlah'], [
+                ['Creative Agent aktif dalam cakupan', ($dashboard->json('active_creative_agents') ?? 'Gagal dimuat')],
+                ['Persetujuan Creative menunggu', ($dashboard->json('pending_creative_approvals') ?? 'Gagal dimuat')],
+                ...array_map(
+                    fn ($status) => ['Tiket bantuan · '.self::SUPPORT_STATUSES[$status], $dashboard->json('support_tickets.'.$status) ?? 'Gagal dimuat'],
+                    array_keys(self::SUPPORT_STATUSES),
+                ),
+            ]);
             $action = $this->choice('Dashboard Pimpinan Creative', [
                 'back' => 'Kembali',
                 'approvals' => 'Antrean persetujuan Creative',
+                'support' => 'Antrean tiket bantuan',
+                'assigned_support' => 'Tiket saya tangani',
+                'attention' => 'Perlu tindakan',
+                'members' => 'Rekam kerja Creative Agent',
+                'modules' => 'Ringkasan aktivitas Sub App',
+                'assessment' => 'Assessment bulanan',
             ], 'back');
 
+            switch ($action) {
+                case 'approvals':
+                    $this->reviewMenu();
+                    break;
+                case 'assigned_support':
+                    $this->supportList('assigned');
+                    break;
+                case 'support':
+                    $this->supportList('queue');
+                    break;
+                case 'attention':
+                    $this->leadershipAttention($dashboard);
+                    break;
+                case 'members':
+                    $this->leadershipMembers();
+                    break;
+                case 'modules':
+                    $this->leadershipWorkSources($dashboard->json('work_activity.sources'));
+                    break;
+                case 'assessment':
+                    $this->leadershipAssessment();
+                    break;
+                default:
+                    return;
+            }
+        }
+    }
+
+    private function leadershipAttention(Response $dashboard): void
+    {
+        $action = $this->choice('Perlu tindakan', [
+            'back' => 'Kembali',
+            'approvals' => 'Persetujuan menunggu · '.($dashboard->json('pending_creative_approvals') ?? 'Gagal dimuat'),
+            'open' => 'Tiket belum diambil · '.($dashboard->json('open_support_tickets') ?? 'Gagal dimuat'),
+            'transfer_requested' => 'Permintaan pengalihan · '.($dashboard->json('support_attention.transfer_requested') ?? 'Gagal dimuat'),
+            'reopened' => 'Tiket dibuka ulang · '.($dashboard->json('support_attention.reopened') ?? 'Gagal dimuat'),
+        ], 'back');
+
+        if ($action === 'approvals') {
+            $this->reviewMenu();
+        } elseif ($action === 'open') {
+            $this->supportList('queue', status: 'open');
+        } elseif ($action !== 'back') {
+            $this->supportList('queue', attention: $action);
+        }
+    }
+
+    private function leadershipMembers(): void
+    {
+        $search = $this->ask('Cari nama Creative Agent (opsional)');
+        $page = 1;
+        while (true) {
+            $query = http_build_query(['search' => $search, 'page' => $page]);
+            $response = $this->requestApi('GET', '/api/creative-leadership/members?'.$query);
+            if (! $this->succeeded($response)) {
+                return;
+            }
+            $this->leadershipMemberTable($response->json('data'));
+            $choices = $this->leadershipPageChoices($page, $response->json('last_page'));
+            if ($response->json('data')) {
+                $choices['open'] = 'Buka rekam kerja anggota';
+            }
+            $action = $this->choice('Creative Agent aktif', $choices, 'back');
             if ($action === 'back') {
                 return;
             }
-
-            $this->reviewMenu();
+            if ($action === 'open') {
+                $id = $this->ask('ID anggota (kosong untuk kembali)');
+                if (ctype_digit((string) $id) && (int) $id > 0) {
+                    $this->leadershipHistory((int) $id);
+                }
+                continue;
+            }
+            $page += $action === 'next' ? 1 : -1;
         }
+    }
+
+    private function leadershipHistory(int $member): void
+    {
+        $month = $this->ask('Periode YYYY-MM', now()->format('Y-m'));
+        $page = 1;
+        while (true) {
+            $query = http_build_query(['month' => $month, 'page' => $page]);
+            $response = $this->requestApi('GET', "/api/creative-leadership/members/{$member}/history?".$query);
+            if (! $this->succeeded($response)) {
+                return;
+            }
+            $this->line('Anggota · '.$this->terminalText($response->json('member.name')));
+            $this->line('Periode · '.$response->json('month'));
+            $memberships = $response->json('memberships');
+            if ($memberships['data']) {
+                $this->table(['Mulai keanggotaan', 'Akhir keanggotaan'], array_map(
+                    fn ($membership) => [$membership['joined_at'], $membership['ended_at'] ?? 'Aktif'],
+                    $memberships['data'],
+                ));
+            } else {
+                $this->line('Tidak ada periode keanggotaan yang tercatat untuk bulan ini.');
+            }
+            $this->leadershipWorkSources($response->json('work_activity.sources'));
+            $action = $this->choice('Rekam kerja Creative Agent', $this->leadershipPageChoices($page, $memberships['last_page']), 'back');
+            if ($action === 'back') {
+                return;
+            }
+            $page += $action === 'next' ? 1 : -1;
+        }
+    }
+
+    private function leadershipAssessment(): void
+    {
+        $month = $this->ask('Periode Assessment YYYY-MM', now()->format('Y-m'));
+        $page = 1;
+        while (true) {
+            $query = http_build_query(['month' => $month, 'page' => $page]);
+            $response = $this->requestApi('GET', '/api/creative-leadership/assessment?'.$query);
+            if (! $this->succeeded($response)) {
+                return;
+            }
+            $this->line('Assessment · '.$response->json('month'));
+            $this->warn('Penilaian dan penerbitan belum tersedia.');
+            $this->line('Pratinjau anggota saat ini dengan masa keanggotaan pada periode ini.');
+            $candidates = $response->json('candidates');
+            $this->leadershipMemberTable($candidates['data']);
+            $action = $this->choice('Assessment bulanan', $this->leadershipPageChoices($page, $candidates['last_page']), 'back');
+            if ($action === 'back') {
+                return;
+            }
+            $page += $action === 'next' ? 1 : -1;
+        }
+    }
+
+    private function leadershipPageChoices(int $page, int $lastPage): array
+    {
+        $choices = ['back' => 'Kembali'];
+        if ($page > 1) {
+            $choices['prev'] = 'Halaman sebelumnya';
+        }
+        if ($page < $lastPage) {
+            $choices['next'] = 'Halaman berikutnya';
+        }
+
+        return $choices;
+    }
+
+    private function leadershipMemberTable(array $members): void
+    {
+        if (! $members) {
+            $this->line('Tidak ada anggota dalam cakupan yang sesuai.');
+            return;
+        }
+        $roles = [
+            'creative_designer' => 'Creative Designer',
+            'creative_video' => 'Creative Video',
+            'content_creator' => 'Content Creator',
+            'creative_video_analyst' => 'Creative Video Analyst',
+            'spv_creative_designer' => 'SPV Design',
+        ];
+        $this->table(['ID', 'Nama', 'Role'], array_map(
+            fn ($member) => [$member['id'], $this->terminalText($member['name']), $roles[$member['role']]],
+            $members,
+        ));
+    }
+
+    private function leadershipWorkSources(array $sources): void
+    {
+        $this->table(['Sumber aktivitas kerja', 'Status'], array_map(
+            fn ($source) => [$source['name'], 'Data belum tersedia'],
+            $sources,
+        ));
     }
 
     private function adminDashboard(): bool
@@ -327,12 +531,15 @@ class ReviewOnboarding extends Command
                 ['Akun ditangguhkan', $dashboard->json('accounts.suspended')],
                 ['Keanggotaan Creative aktif', $dashboard->json('accounts.creative_members')],
                 ['Persetujuan Creative menunggu', $dashboard->json('pending_creative_approvals')],
+                ['Tiket bantuan masuk', $dashboard->json('open_support_tickets')],
             ]);
             $action = $this->choice('Dashboard Admin', [
                 'back' => 'Kembali',
                 'operations' => 'Status operasional',
                 'maintenance' => 'Maintenance dan tindakan sistem',
                 'activity' => 'Log aktivitas',
+                'support' => 'Antrean tiket bantuan',
+                'assigned_support' => 'Tiket saya tangani',
                 'accounts' => 'Daftar akun',
                 'account' => 'Detail akun',
                 'approvals' => 'Persetujuan Creative',
@@ -347,6 +554,12 @@ class ReviewOnboarding extends Command
                     if ($this->maintenanceMenu()) {
                         return true;
                     }
+                    break;
+                case 'assigned_support':
+                    $this->supportList('assigned');
+                    break;
+                case 'support':
+                    $this->supportList('queue');
                     break;
                 case 'activity':
                     $this->adminActivity();
@@ -524,6 +737,12 @@ class ReviewOnboarding extends Command
             $services = $overview->json('services');
             $history = $overview->json('history');
             $this->showOperationalReport($services, $latest);
+            $observations = $overview->json('observations') ?? [];
+            $this->table(['Layanan', 'Terakhir berhasil', 'Terakhir gagal'], array_map(
+                fn ($service) => [$service, $observations[$service]['last_success_at'] ?? '—',
+                    $observations[$service]['last_failure_at'] ?? '—'],
+                $services,
+            ));
 
             $options = ['back' => 'Kembali', 'run' => 'Jalankan pemeriksaan sekarang'];
             if ($history) {
@@ -579,7 +798,7 @@ class ReviewOnboarding extends Command
             'migration_history_differs' => 'Riwayat berbeda dari berkas migrasi', 'migration_repository_missing' => 'Tabel migrasi tidak ditemukan',
             'backup_status_unreported' => 'Belum ada laporan dari operator', 'backup_status_invalid' => 'Laporan backup tidak valid',
             'backup_reported' => 'Backup dan uji restore dilaporkan', 'backup_restore_unreported' => 'Uji restore belum dilaporkan',
-            'backup_failed' => 'Operator melaporkan backup gagal',
+            'backup_failed' => 'Operator melaporkan backup gagal', 'backup_restore_failed' => 'Uji restore gagal',
         ];
         $rows = [];
         foreach ($services as $service) {
@@ -594,6 +813,9 @@ class ReviewOnboarding extends Command
             } elseif ($service === 'backup' && isset($data['completed_at'])) {
                 $scope = ['database' => 'Database', 'files' => 'File', 'database_and_files' => 'Database dan file'];
                 $detail .= '; cakupan: '.$scope[$data['scope']].'; selesai: '.$data['completed_at'].'; uji restore: '.($data['restore_tested_at'] ?? 'Belum dilaporkan');
+                if (isset($data['restore_status'])) {
+                    $detail .= ' · '.($data['restore_status'] === 'success' ? 'Lulus' : 'Gagal');
+                }
             }
             $rows[] = [$labels[$service] ?? $service, $statusLabels[$check['status'] ?? ''] ?? 'Belum diperiksa', $detail];
         }
@@ -611,7 +833,7 @@ class ReviewOnboarding extends Command
         $filters = [
             'source' => $this->choice('Sumber aktivitas', [
                 'all' => 'Semua', 'account' => 'Pengelolaan akun', 'access' => 'Status akses',
-                'onboarding' => 'Persetujuan Creative', 'login' => 'Login',
+                'onboarding' => 'Persetujuan Creative', 'login' => 'Login', 'support' => 'Tiket bantuan', 'notification' => 'Kegagalan sinyal notifikasi',
             ], 'all'),
             'actor_id' => $this->ask('ID pelaku (opsional)'),
             'target_id' => $this->ask('ID akun target (opsional)'),
@@ -627,8 +849,8 @@ class ReviewOnboarding extends Command
                 return;
             }
 
-            $this->table(['Waktu', 'Sumber', 'Aksi', 'Pelaku', 'Target', 'Hasil'], array_map(
-                fn (array $row) => [$row['created_at'], $row['source'], $row['action'], $row['actor_id'], $row['target_id'], $row['outcome']],
+            $this->table(['Waktu', 'Sumber', 'Aksi', 'Pelaku', 'Target', 'Tiket', 'Hasil'], array_map(
+                fn (array $row) => [$row['created_at'], $row['source'], $row['action'], $row['actor_id'], $row['target_id'], $row['ticket_id'] ?? '—', $row['outcome']],
                 $response->json('data'),
             ));
             $options = ['back' => 'Kembali'];
@@ -646,16 +868,310 @@ class ReviewOnboarding extends Command
         }
     }
 
+    private const SUPPORT_STATUSES = [
+        'open' => 'Masuk',
+        'in_progress' => 'Diproses',
+        'waiting_for_information' => 'Menunggu Informasi',
+        'resolved' => 'Selesai',
+    ];
+
+    private function supportMenu(): void
+    {
+        while (true) {
+            $action = $this->choice('Help and Support', [
+                'back' => 'Kembali',
+                'guides' => 'Panduan singkat',
+                'new' => 'Laporkan kendala',
+                'own' => 'Tiket saya',
+            ], 'back');
+
+            switch ($action) {
+                case 'guides':
+                    $this->table(['Topik', 'Cara menggunakan'], [
+                        ['Login', 'Gunakan identitas Doran. Admin lokal menggunakan username lokal.'],
+                        ['Onboarding', 'Lengkapi profil dan cek status persetujuan apabila memilih divisi Creative.'],
+                        ['Akun', 'Buka Pengaturan Akun untuk mengubah profil dan meninjau sesi perangkat.'],
+                        ['Notifikasi', 'Buka Pusat Notifikasi untuk melihat dan membuka pembaruan tiket.'],
+                        ['Laporan', 'Sebutkan fitur, kendala, dan langkah kejadian. Jangan memasukkan kredensial.'],
+                    ]);
+                    break;
+                case 'new':
+                    $this->createSupportTicket();
+                    break;
+                case 'own':
+                    $this->supportList('own');
+                    break;
+                default:
+                    return;
+            }
+        }
+    }
+
+    private function createSupportTicket(): void
+    {
+        $module = $this->ask('Kode fitur, misalnya account-settings (kosong untuk kembali)');
+        if (! $module) {
+            return;
+        }
+        $payload = [
+            'client_request_id' => (string) \Illuminate\Support\Str::uuid(),
+            'module_code' => strtolower($module),
+            'summary' => $this->ask('Ringkasan'),
+            'description' => $this->ask('Deskripsi kendala'),
+            'reproduction_steps' => $this->ask('Langkah kejadian (opsional)'),
+        ];
+
+        $attachment = trim((string) $this->ask('Path lampiran privat (opsional)'));
+        do {
+            if ($attachment !== '' && (! is_file($attachment) || ! ($file = @fopen($attachment, 'rb')))) {
+                $this->warn('Lampiran tidak bisa dibuka. Laporan belum dikirim.');
+                return;
+            }
+            try {
+                $response = $this->requestApi('POST', '/api/support/tickets', $payload, $file ?? null, basename($attachment));
+            } catch (ConnectionException) {
+                $this->warn('Koneksi terputus. Status pengiriman belum diketahui.');
+                $response = null;
+                continue;
+            } finally {
+                if (isset($file)) {
+                    fclose($file);
+                    unset($file);
+                }
+            }
+            if ($this->succeeded($response)) {
+                $id = (int) $response->json('id');
+                $this->info('Tiket #'.$id.' tersimpan.');
+                $this->supportDetail($id);
+                return;
+            }
+        } while (($response === null || $response->serverError()) && $this->confirm('Coba kirim ulang laporan yang sama?'));
+    }
+
+    private function supportList(string $scope, string $status = 'all', ?string $attention = null): void
+    {
+        $page = 1;
+        $search = '';
+        $title = match ($scope) {
+            'queue' => 'Antrean tiket bantuan',
+            'assigned' => 'Tiket saya tangani',
+            default => 'Tiket saya',
+        };
+
+        while (true) {
+            $query = ['scope' => $scope, 'page' => $page, 'search' => $search];
+            if ($attention !== null) {
+                $query['attention'] = $attention;
+            }
+            if ($status !== 'all') {
+                $query['status'] = $status;
+            }
+            $response = $this->requestApi('GET', '/api/support/tickets?'.http_build_query($query));
+            if (! $this->succeeded($response)) {
+                return;
+            }
+
+            $tickets = $response->json('tickets');
+            $this->line('Status: '.(self::SUPPORT_STATUSES[$status] ?? 'Semua'));
+            if ($attention !== null) {
+                $this->line($attention === 'reopened' ? 'Tiket dibuka ulang' : 'Permintaan pengalihan');
+            }
+            $this->table(['ID', 'Fitur', 'Ringkasan', 'Status', 'ID petugas', 'Umur'], array_map(
+                fn ($ticket) => [$ticket['id'], $ticket['module_code'], $this->terminalText($ticket['summary']),
+                    self::SUPPORT_STATUSES[$ticket['status']], $ticket['assignee_user_id'] ?? '—',
+                    floor(\Illuminate\Support\Carbon::parse($ticket['created_at'])->diffInHours(now())) .' jam'],
+                $tickets['data'],
+            ));
+            $choices = ['back' => 'Kembali', 'filter' => 'Filter status', 'search' => 'Cari tiket', 'waiting' => 'Menunggu balasan pelapor'];
+            if ($tickets['data']) {
+                $choices['open'] = 'Buka tiket';
+            }
+            if ($page > 1) {
+                $choices['prev'] = 'Halaman sebelumnya';
+            }
+            if ($page < $tickets['last_page']) {
+                $choices['next'] = 'Halaman berikutnya';
+            }
+            $action = $this->choice($title, $choices, 'back');
+            switch ($action) {
+                case 'search':
+                    $search = trim((string) $this->ask('Nomor tiket atau ringkasan (kosong untuk semua)'));
+                    $page = 1;
+                    break;
+                case 'waiting':
+                    $status = 'waiting_for_information';
+                    $page = 1;
+                    break;
+                case 'filter':
+                    $status = $this->choice('Status tiket', ['all' => 'Semua'] + self::SUPPORT_STATUSES, $status);
+                    $page = 1;
+                    break;
+                case 'prev':
+                case 'next':
+                    $page += $action === 'next' ? 1 : -1;
+                    break;
+                case 'open':
+                    $id = $this->ask('ID tiket (kosong untuk kembali)');
+                    if (ctype_digit((string) $id) && (int) $id > 0) {
+                        $this->supportDetail((int) $id);
+                    }
+                    break;
+                default:
+                    return;
+            }
+        }
+    }
+
+    private function supportDetail(int $id): void
+    {
+        $path = "/api/support/tickets/{$id}";
+        while (true) {
+            $response = $this->requestApi('GET', $path);
+            if (! $this->succeeded($response)) {
+                return;
+            }
+            $ticket = $response->json();
+            $this->table(['Tiket #'.$id, 'Detail'], [
+                ['Status', self::SUPPORT_STATUSES[$ticket['status']]],
+                ['Fitur', $ticket['module_code']],
+                ['Pelapor / Petugas', $ticket['reporter_user_id'].' / '.($ticket['assignee_user_id'] ?? '—')],
+                ['Ringkasan', $this->terminalText($ticket['summary'])],
+                ['Deskripsi', $this->terminalText($ticket['description'])],
+                ['Langkah kejadian', $this->terminalText($ticket['reproduction_steps'] ?? '—')],
+                ['Lampiran', $this->terminalText($ticket['attachment']['file_name'] ?? '—')],
+            ]);
+            $handoffLabels = [
+                'request_transfer' => 'Pengalihan diminta',
+                'transfer' => 'Petugas dialihkan',
+                'reopen' => 'Dibuka ulang',
+            ];
+            $this->table(['Waktu', 'ID pelaku', 'Tindakan', 'Catatan', 'Ringkasan penanganan'], array_map(
+                fn ($event) => [$event['created_at'], $event['actor_user_id'],
+                    $handoffLabels[$event['handoff_action']] ?? self::SUPPORT_STATUSES[$event['new_status']],
+                    $this->terminalText($event['note'] ?? '—'), $this->terminalText($event['handoff_summary'] ?? '—')],
+                $ticket['events'],
+            ));
+
+            $choices = ['back' => 'Kembali'];
+            foreach ([
+                'can_claim' => ['claim', 'Proses kendala'],
+                'can_request_information' => ['request_information', 'Minta informasi tambahan'],
+                'can_resume' => ['resume', 'Lanjutkan penanganan'],
+                'can_resolve' => ['resolve', 'Selesaikan tiket'],
+                'can_request_transfer' => ['request_transfer', 'Minta pengalihan tiket'],
+                'can_transfer' => ['transfer', 'Alihkan tiket'],
+                'can_reopen' => ['reopen', 'Buka ulang tiket'],
+            ] as $permission => [$action, $label]) {
+                if ($ticket[$permission]) {
+                    $choices[$action] = $label;
+                }
+            }
+            if ($ticket['conversation_id']) {
+                $choices['chat'] = 'Buka percakapan tiket';
+            }
+            if ($ticket['attachment']) {
+                $choices['download_attachment'] = 'Unduh lampiran';
+            }
+            $action = $this->choice('Tiket #'.$id, $choices, 'back');
+            switch ($action) {
+                case 'back':
+                    return;
+                case 'download_attachment':
+                    $this->downloadSupportAttachment($path);
+                    break;
+                case 'chat':
+                    $this->messagesConversation((int) $ticket['conversation_id']);
+                    break;
+                case 'claim':
+                    $claimed = $this->requestApi('POST', $path.'/claim');
+                    if ($this->succeeded($claimed)) {
+                        $this->messagesConversation((int) $claimed->json('conversation_id'));
+                    }
+                    break;
+                case 'request_transfer':
+                case 'transfer':
+                case 'reopen':
+                    $payload = [
+                        'action' => $action,
+                        'note' => $this->ask('Alasan tindakan'),
+                        'handoff_summary' => $this->ask('Ringkasan penanganan'),
+                        'client_request_id' => (string) \Illuminate\Support\Str::uuid(),
+                    ];
+                    if ($action !== 'request_transfer') {
+                        $assignee = $this->ask('ID petugas aktif (kosong untuk kembali)');
+                        if (! ctype_digit((string) $assignee) || (int) $assignee < 1) {
+                            break;
+                        }
+                        $payload['assignee_user_id'] = (int) $assignee;
+                    }
+                    $this->succeeded($this->requestApi('POST', $path.'/handoffs', $payload));
+                    break;
+                default:
+                    $note = match ($action) {
+                        'request_information' => $this->ask('Informasi yang dibutuhkan'),
+                        'resolve' => $this->ask('Hasil penanganan'),
+                        default => null,
+                    };
+                    $this->succeeded($this->requestApi('POST', $path.'/transitions', [
+                        'action' => $action,
+                        'note' => $note,
+                        'client_request_id' => (string) \Illuminate\Support\Str::uuid(),
+                    ]));
+                    break;
+            }
+        }
+    }
+
+    private function downloadSupportAttachment(string $ticketPath): void
+    {
+        $destination = trim((string) $this->ask('Path tujuan unduhan (kosong untuk kembali)'));
+        if ($destination === '') {
+            return;
+        }
+        $response = $this->requestApi('GET', $ticketPath.'/attachment');
+        if (! $this->succeeded($response)) {
+            return;
+        }
+        // Exclusive creation prevents replacement even if another process creates the file first.
+        $file = @fopen($destination, 'xb');
+        if (! $file) {
+            $this->warn('Path tujuan tidak dapat dibuat atau file sudah ada.');
+            return;
+        }
+        $body = $response->body();
+        $written = fwrite($file, $body);
+        fclose($file);
+        if ($written !== strlen($body)) {
+            if (! @unlink($destination)) {
+                $this->warn('File unduhan parsial masih ada di path tujuan.');
+            }
+            $this->warn('Unduhan gagal ditulis lengkap.');
+            return;
+        }
+        $this->info('Lampiran disimpan.');
+    }
+
+    private function terminalText(string $value): string
+    {
+        return \Symfony\Component\Console\Formatter\OutputFormatter::escape(
+            preg_replace('/[\p{Cc}\p{Cf}]/u', ' ', $value),
+        );
+    }
+
     private function notificationsMenu(): void
     {
-        $page = 1; $unread = false;
+        $page = 1; $unread = false; $grouped = true;
         while (true) {
-            $response = $this->requestApi('GET', '/api/notifications?'.http_build_query(['page' => $page, 'unread' => $unread ? 1 : 0]));
+            $response = $this->requestApi('GET', '/api/notifications?'.http_build_query(['page' => $page, 'unread' => $unread ? 1 : 0, 'grouped' => $grouped ? 1 : 0]));
             if (! $this->succeeded($response)) return;
             $list = $response->json('notifications');
             $this->line('Belum dibaca: '.$response->json('unread_count'));
-            $this->table(['ID', 'Waktu', 'Pemberitahuan', 'Status'], array_map(fn ($n) => [$n['id'], $n['created_at'], $n['title'], $n['read_at'] ? 'Dibaca' : 'Baru'], $list['data']));
+            $this->table(['ID', 'Waktu', 'Pembaruan terakhir', 'Jumlah', 'Belum dibaca'], array_map(
+                fn ($n) => [$n['id'], $n['created_at'], $n['title'], $n['item_count'] ?? 1, $n['group_unread_count'] ?? (int) ($n['read_at'] === null)],
+                $list['data'],
+            ));
             $options = ['back' => 'Kembali'];
+            $options['toggle_group'] = $grouped ? 'Tampilkan semua pembaruan' : 'Kelompokkan pembaruan';
             if ($list['data']) $options['open'] = 'Buka notifikasi';
             $options[$unread ? 'all' : 'unread'] = $unread ? 'Tampilkan semua' : 'Tampilkan belum dibaca';
             if ($response->json('unread_count') > 0) $options['read_all'] = 'Tandai semua dibaca';
@@ -663,6 +1179,7 @@ class ReviewOnboarding extends Command
             if ($page < $list['last_page']) $options['next'] = 'Halaman berikutnya';
             $choice = $this->choice('Notifikasi', $options, 'back');
             if ($choice === 'back') return;
+            if ($choice === 'toggle_group') { $grouped = ! $grouped; $page = 1; continue; }
             if ($choice === 'all' || $choice === 'unread') { $unread = $choice === 'unread'; $page = 1; continue; }
             if ($choice === 'read_all') { $this->succeeded($this->requestApi('POST', '/api/notifications/read-all')); continue; }
             if ($choice === 'next' || $choice === 'prev') { $page += $choice === 'next' ? 1 : -1; continue; }
@@ -671,8 +1188,11 @@ class ReviewOnboarding extends Command
             $opened = $this->requestApi('POST', '/api/notifications/'.$id.'/open');
             if (! $this->succeeded($opened)) continue;
             if (! $opened->json('available')) { $this->warn('Tujuan sudah tidak tersedia atau akses berubah.'); continue; }
-            if ($opened->json('target_type') === 'conversation') $this->messagesConversation((int) $opened->json('target_id'));
-            elseif ($opened->json('target_type') === 'creative_approval') $this->reviewMenu();
+            if ($opened->json('target_type') === 'conversation') $this->messagesConversation(
+                (int) $opened->json('target_id'), $opened->json('message_id'),
+            );
+            elseif ($opened->json('target_type') === 'support_ticket') $this->supportDetail((int) $opened->json('target_id'));
+            elseif ($opened->json('target_type') === 'creative_approval') $this->reviewApplication((int) $opened->json('target_id'));
             elseif ($opened->json('target_type') === 'own_onboarding') $this->showOnboarding();
         }
     }
@@ -701,7 +1221,7 @@ class ReviewOnboarding extends Command
                     if (! $this->succeeded($response)) break;
                     $items = $response->json('data');
                     if (! $items) $this->info('Belum ada percakapan.');
-                    $this->table(['ID', 'Nama', 'Belum dibaca', 'Senyap'], array_map(fn ($c) => [$c['id'], $c['other_name'], $c['unread_count'], $c['is_muted'] ? 'Ya' : 'Tidak'], $items));
+                    $this->table(['ID', 'Nama', 'Belum dibaca', 'Senyap'], array_map(fn ($c) => [$c['id'], $c['support_ticket_id'] ? 'Tiket #'.$c['support_ticket_id'].' · '.$c['other_name'] : $c['other_name'], $c['unread_count'], $c['is_muted'] ? 'Ya' : 'Tidak'], $items));
                     $options = ['back' => 'Kembali'];
                     if ($items) $options['open'] = 'Buka percakapan';
                     if ($page > 1) $options['prev'] = 'Halaman sebelumnya';
@@ -716,12 +1236,38 @@ class ReviewOnboarding extends Command
         }
     }
 
-    private function messagesConversation(int $id): void
+    private function messagesConversation(int $id, ?int $messageId = null): void
     {
+        $previous = $this->activeConversation;
+        $this->activeConversation = $id;
+        $this->notifyActiveConversation($id);
+        try {
+            $this->runMessagesConversation($id, $messageId);
+        } finally {
+            $this->activeConversation = $previous;
+            $this->notifyActiveConversation($previous);
+        }
+    }
+
+    private function runMessagesConversation(int $id, ?int $messageId): void
+    {
+        if ($messageId !== null) {
+            $related = $this->requestApi('GET', "/api/messages/conversations/{$id}/messages/{$messageId}");
+            if (! $this->succeeded($related)) {
+                return;
+            }
+            $message = $related->json();
+            $this->table(['Pesan terkait', 'ID pengirim', 'Isi'], [[
+                '#'.$message['id'].' · '.$message['sent_at'],
+                $message['sender_user_id'],
+                $this->messageText($message),
+            ]]);
+        }
         $response = $this->requestApi('GET', "/api/messages/conversations/{$id}/messages?page=1");
         if (! $this->succeeded($response)) return;
         $items = $response->json('data');
-        $this->table(['Waktu', 'ID pengirim', 'Pesan'], array_map(fn ($m) => [$m['sent_at'], $m['sender_user_id'], $m['body'].' '.implode(' ', array_map(fn ($a) => '[File #'.$a['id'].': '.$a['file_name'].']', $m['attachments'] ?? []))], array_reverse($items)));
+        $active = $response->json('conversation_status') === 'active';
+        $this->table(['Waktu', 'ID pengirim', 'Pesan'], array_map(fn ($m) => [$m['sent_at'], $m['sender_user_id'], $this->messageText($m)], array_reverse($items)));
         if (! empty($items)) $this->requestApi('POST', "/api/messages/conversations/{$id}/read", ['message_id' => $items[0]['id']]);
         $me = $this->requestApi('GET', '/api/auth/me');
         if (! $this->succeeded($me)) return;
@@ -743,12 +1289,17 @@ class ReviewOnboarding extends Command
         $this->line('Menghubungkan Messages realtime. Pesan masuk dapat muncul saat Anda mengetik.');
         try {
             while (true) {
-                $action = $this->choice('Percakapan', [
+                $options = [
                     'back' => 'Kembali', 'compose' => 'Tulis pesan', 'history' => 'Lihat riwayat',
+                    'compose_reference' => 'Kirim pesan dengan referensi', 'open_reference' => 'Buka referensi pesan',
                     'upload' => 'Kirim file', 'media' => 'Lihat media',
                     'archive' => 'Arsipkan', 'unarchive' => 'Keluarkan dari arsip',
                     'mute' => 'Senyapkan', 'unmute' => 'Aktifkan suara',
-                ], 'compose');
+                ];
+                if (! $active) {
+                    unset($options['compose'], $options['compose_reference'], $options['upload']);
+                }
+                $action = $this->choice('Percakapan', $options, $active ? 'compose' : 'back');
                 if ($action === 'back') return;
                 if (in_array($action, ['archive', 'unarchive', 'mute', 'unmute'], true)) {
                     $field = in_array($action, ['archive', 'unarchive'], true) ? 'is_archived' : 'is_muted';
@@ -760,7 +1311,7 @@ class ReviewOnboarding extends Command
                 if ($action === 'media') {
                     $mediaPage = max(1, (int) $this->ask('Halaman media', '1'));
                     $response = $this->requestApi('GET', "/api/messages/conversations/{$id}/media?page={$mediaPage}");
-                    if ($this->succeeded($response)) $this->table(['ID', 'Nama', 'Jenis', 'Ukuran'], array_map(fn ($a) => [$a['id'], $a['file_name'], $a['kind'], $a['size_bytes']], $response->json('data')));
+                    if ($this->succeeded($response)) $this->table(['ID', 'Nama', 'Jenis', 'Ukuran'], array_map(fn ($a) => [$a['id'], $this->terminalText($a['file_name']), $a['kind'], $a['size_bytes']], $response->json('data')));
                     $attachment = $this->ask('ID file untuk diunduh (kosong untuk kembali)');
                     if ($attachment && ctype_digit($attachment)) {
                         $destination = $this->ask('Path tujuan file');
@@ -790,19 +1341,61 @@ class ReviewOnboarding extends Command
                 if ($action === 'history') {
                     $page = max(1, (int) $this->ask('Halaman riwayat', '1'));
                     $response = $this->requestApi('GET', "/api/messages/conversations/{$id}/messages?page={$page}");
-                    if ($this->succeeded($response)) $this->table(['Waktu', 'ID pengirim', 'Pesan'], array_map(fn ($m) => [$m['sent_at'], $m['sender_user_id'], $m['body'].' '.implode(' ', array_map(fn ($a) => '[File #'.$a['id'].': '.$a['file_name'].']', $m['attachments'] ?? []))], array_reverse($response->json('data'))));
+                    if ($this->succeeded($response)) $this->table(['Waktu', 'ID pengirim', 'Pesan'], array_map(fn ($m) => [$m['sent_at'], $m['sender_user_id'], $this->messageText($m)], array_reverse($response->json('data'))));
+                    continue;
+                }
+                if ($action === 'open_reference') {
+                    $this->openMessageReference($id);
                     continue;
                 }
                 $body = $this->ask('Pesan (kosong untuk batal)');
                 if ($body === null || trim($body) === '') continue;
-                $response = $this->requestApi('POST', "/api/messages/conversations/{$id}/messages", [
-                    'body' => $body, 'client_send_id' => (string) \Illuminate\Support\Str::uuid(),
-                ]);
+                $payload = ['body' => $body, 'client_send_id' => (string) \Illuminate\Support\Str::uuid()];
+                if ($action === 'compose_reference') {
+                    $type = $this->choice('Jenis referensi', [
+                        'back' => 'Kembali', 'support_ticket' => 'Tiket bantuan', 'creative_approval' => 'Permohonan Creative',
+                    ], 'back');
+                    if ($type === 'back') {
+                        continue;
+                    }
+                    $target = $this->ask('ID objek (kosong untuk kembali)');
+                    if (! ctype_digit((string) $target) || (int) $target < 1) {
+                        continue;
+                    }
+                    $payload['reference'] = ['target_type' => $type, 'target_id' => (int) $target];
+                }
+                $response = $this->requestApi('POST', "/api/messages/conversations/{$id}/messages", $payload);
                 if ($this->succeeded($response)) $this->info('Pesan terkirim.');
             }
         } finally {
             proc_terminate($worker);
             proc_close($worker);
+        }
+    }
+
+    private function messageText(array $message): string
+    {
+        $files = array_map(fn ($file) => '[File #'.$file['id'].': '.$file['file_name'].']', $message['attachments'] ?? []);
+        $reference = ($message['has_reference'] ?? false) ? ' [Referensi · pesan #'.$message['id'].']' : '';
+
+        return $this->terminalText(trim($message['body'].' '.implode(' ', $files)).$reference);
+    }
+
+    private function openMessageReference(int $conversation): void
+    {
+        $message = $this->ask('ID pesan (kosong untuk kembali)');
+        if (! ctype_digit((string) $message) || (int) $message < 1) {
+            return;
+        }
+        $response = $this->requestApi('GET', "/api/messages/conversations/{$conversation}/messages/{$message}/reference");
+        if (! $this->succeeded($response)) {
+            return;
+        }
+        $target = (int) $response->json('target_id');
+        if ($response->json('target_type') === 'support_ticket') {
+            $this->supportDetail($target);
+        } elseif ($response->json('target_type') === 'creative_approval') {
+            $this->reviewApplication($target);
         }
     }
 
@@ -826,7 +1419,7 @@ class ReviewOnboarding extends Command
             if (! $this->succeeded($response)) {
                 return;
             }
-            $this->line('Bahasa: '.$response->json('language_code').' � Tema: '.$response->json('theme'));
+            $this->line('Bahasa: '.$response->json('language_code').' � Tema: '.$response->json('theme'));
             $theme = $this->choice('Pilih tema', ['back' => 'Kembali', 'auto' => 'Auto', 'light' => 'Terang', 'dark' => 'Gelap'], 'back');
             if ($theme !== 'back' && $this->confirm('Simpan tema?')
                 && $this->succeeded($this->requestApi('PATCH', '/api/auth/account/preferences', ['theme' => $theme]))) {
@@ -925,13 +1518,13 @@ class ReviewOnboarding extends Command
         $profile = $response->json();
         $this->table(['Data', 'Isi'], [
             ['Nama lengkap', $profile['name']],
-            ['Username', $profile['username'] ?? '�'],
-            ['Email', $profile['email'] ?? '�'],
-            ['WhatsApp', $profile['whatsapp_number'] ?? '�'],
-            ['Divisi', $profile['department'] ?? '�'],
+            ['Username', $profile['username'] ?? '�'],
+            ['Email', $profile['email'] ?? '�'],
+            ['WhatsApp', $profile['whatsapp_number'] ?? '�'],
+            ['Divisi', $profile['department'] ?? '�'],
             ['Role', implode(', ', $profile['roles']) ?: 'Belum ditetapkan'],
             ['Status akun', $profile['access_status']],
-            ['Onboarding', $profile['onboarding_status'] ?? '�'],
+            ['Onboarding', $profile['onboarding_status'] ?? '�'],
         ]);
 
         $field = $this->choice('Pengaturan profil', [
@@ -1010,7 +1603,14 @@ class ReviewOnboarding extends Command
             return;
         }
         $path = $userId === null ? '/api/auth/department' : '/api/auth/local/accounts/'.$userId.'/department';
-        $result = $this->requestApi('PATCH', $path, ['department_id' => (int) substr($choice, strlen('divisi-'))]);
+        $payload = ['department_id' => (int) substr($choice, strlen('divisi-'))];
+        if ($userId !== null) {
+            $payload['reason'] = trim((string) $this->ask('Alasan perubahan divisi'));
+            if ($payload['reason'] === '') {
+                return;
+            }
+        }
+        $result = $this->requestApi('PATCH', $path, $payload);
         if ($this->succeeded($result)) {
             $this->info('Status onboarding: '.$result->json('status'));
         }
@@ -1283,9 +1883,9 @@ class ReviewOnboarding extends Command
         } while ($page <= $response->json('last_page') && $this->confirm('Tampilkan halaman berikutnya?'));
     }
 
-    private function reviewApplication(): void
+    private function reviewApplication(?int $id = null): void
     {
-        $id = $this->ask('ID permohonan');
+        $id ??= $this->ask('ID permohonan');
         if (! ctype_digit((string) $id)) {
             $this->error('Masukkan ID berupa angka.');
 
@@ -1332,12 +1932,17 @@ class ReviewOnboarding extends Command
         }
     }
 
-    private function requestApi(string $method, string $path, array $data = []): Response
+    private function requestApi(string $method, string $path, array $data = [], $attachment = null, string $fileName = ''): Response
     {
         $token = $this->cookies->getCookieByName('XSRF-TOKEN');
         $request = Http::acceptJson()->withoutRedirecting()->withOptions(['cookies' => $this->cookies])->connectTimeout(1)->timeout(20);
         if (in_array($method, ['POST', 'PATCH', 'DELETE'], true) && $token !== null) {
             $request->withHeader('X-XSRF-TOKEN', rawurldecode($token->getValue()));
+        }
+
+        if ($attachment !== null) {
+            return $request->attach('attachment', $attachment, $fileName)
+                ->post($this->base.$path, array_filter($data, fn ($value) => $value !== null));
         }
 
         return $request->send($method, $this->base.$path, in_array($method, ['POST', 'PATCH'], true) ? ['json' => $data] : []);

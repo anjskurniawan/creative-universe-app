@@ -4,12 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -83,6 +81,22 @@ class OperationalOverviewTest extends TestCase
         }
     }
 
+    public function test_observations_keep_both_last_success_and_last_failure(): void
+    {
+        $first = now()->subHours(3)->seconds(0);
+        $last = now()->subHour()->seconds(0);
+        DB::table('service_checks')->insert([
+            ['run_id' => (string) \Illuminate\Support\Str::uuid(), 'service_code' => 'backup', 'status' => 'healthy',
+                'result_code' => 'backup_reported', 'source' => 'cli', 'checked_at' => $first],
+            ['run_id' => (string) \Illuminate\Support\Str::uuid(), 'service_code' => 'backup', 'status' => 'failed',
+                'result_code' => 'backup_restore_failed', 'source' => 'cli', 'checked_at' => $last],
+        ]);
+        $overview = app(\App\Services\OperationalOverview::class)->overview();
+        $this->assertSame($first->toIso8601String(), $overview['observations']['backup']['last_success_at']);
+        $this->assertSame($last->toIso8601String(), $overview['observations']['backup']['last_failure_at']);
+        $this->assertNull($overview['observations']['database']['last_failure_at']);
+    }
+
     public function test_database_queue_warning_and_backup_manifest_expose_only_status_metadata(): void
     {
         $this->actingAs($this->admin())->withSession(['auth_provider' => 'local']);
@@ -94,17 +108,66 @@ class OperationalOverviewTest extends TestCase
         ], JSON_THROW_ON_ERROR));
         config(['operations.backup_manifest' => $disk->path('backup.json'), 'operations.queue_pending_warning' => 1,
             'queue.default' => 'database', 'doran.health_url' => null]);
-        Schema::create('jobs', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedInteger('reserved_at')->nullable();
-        });
-        DB::table('jobs')->insert([['reserved_at' => null], ['reserved_at' => 1]]);
+        $job = ['queue' => 'default', 'payload' => '{}', 'attempts' => 0,
+            'available_at' => now()->timestamp, 'created_at' => now()->timestamp];
+        DB::table('jobs')->insert([$job + ['reserved_at' => null], $job + ['reserved_at' => now()->timestamp]]);
 
         $this->postJson(self::URL)->assertCreated()
             ->assertJsonPath('latest.checks.queue.status', 'warning')->assertJsonPath('latest.checks.queue.details.pending', 1)
             ->assertJsonPath('latest.checks.backup.status', 'healthy')->assertJsonPath('latest.checks.backup.details.scope', 'database')
             ->assertDontSee('private backup location');
         $this->assertDatabaseCount('jobs', 2);
+    }
+
+    public function test_queue_probe_requires_an_actual_worker_and_ages_out(): void
+    {
+        config(['queue.default' => 'database', 'doran.health_url' => null]);
+        $this->actingAs($this->admin())->withSession(['auth_provider' => 'local']);
+        $this->artisan('creative:probe-queue-worker')->assertSuccessful();
+        $this->artisan('creative:probe-queue-worker')->assertSuccessful();
+        $this->assertDatabaseCount('jobs', 1);
+        $this->postJson(self::URL)->assertCreated()
+            ->assertJsonPath('latest.checks.queue.details.pending', 1)
+            ->assertJsonPath('latest.checks.queue.details.worker_status', 'unobserved');
+        $this->artisan('queue:work', ['connection' => 'database', '--once' => true])->assertSuccessful();
+        $this->postJson(self::URL)->assertCreated()
+            ->assertJsonPath('latest.checks.queue.details.pending', 0)
+            ->assertJsonPath('latest.checks.queue.details.worker_status', 'observed');
+        $this->travel(16)->minutes();
+        $this->postJson(self::URL)->assertCreated()
+            ->assertJsonPath('latest.checks.queue.details.worker_status', 'stale');
+        config(['queue.default' => 'sync']);
+        $this->postJson(self::URL)->assertCreated()
+            ->assertJsonPath('latest.checks.queue.details.worker_status', 'not_applicable');
+    }
+
+    public function test_retention_preview_counts_unreferenced_files_without_deleting_them(): void
+    {
+        Storage::fake('local');
+        $disk = Storage::disk('local');
+        $disk->put('profile-photos/orphan.png', 'orphan');
+        $disk->put('profile-photos/referenced.png', 'referenced');
+        $disk->put('profile-photos/recent.png', 'recent');
+        User::factory()->create(['profile_picture_key' => 'profile-photos/referenced.png']);
+        foreach (['orphan', 'referenced'] as $name) {
+            touch($disk->path("profile-photos/$name.png"), now()->subDays(120)->timestamp);
+        }
+        $this->artisan('creative:preview-cleanup', ['--days' => 90])->expectsTable(['Jenis data', 'Kandidat'], [
+            ['Kegagalan sinyal yang sudah selesai', 0],
+            ['Tiket selesai', 0],
+            ['Bukti dalam paket tiket selesai', 0],
+            ['Pesan dalam paket tiket selesai', 0],
+            ['Lampiran pesan dalam paket tiket selesai', 0],
+            ['Sinyal percakapan yang habis dicoba ulang', 0],
+            ['Notifikasi lama tanpa penerima belum baca atau baru membaca', 0],
+            ['Audit autentikasi', 0],
+            ['Audit akses akun', 0],
+            ['Audit pengelolaan akun', 0],
+            ['Audit tindakan operasional selesai', 0],
+            ['Berkas privat lama tanpa referensi', 1],
+            ['Job gagal', 0],
+        ])->assertSuccessful();
+        $disk->assertExists(['profile-photos/orphan.png', 'profile-photos/referenced.png', 'profile-photos/recent.png']);
     }
 
     private function admin(): User

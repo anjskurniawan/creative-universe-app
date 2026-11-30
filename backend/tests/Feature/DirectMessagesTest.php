@@ -80,6 +80,33 @@ class DirectMessagesTest extends TestCase
         });
     }
 
+    public function test_conversation_signal_survives_an_interrupted_first_delivery_without_duplicating_messages(): void
+    {
+        $creative = $this->account('creative_designer');
+        $user = $this->account('user');
+        \Illuminate\Support\Facades\Event::fake([\App\Events\ConversationUpdated::class]);
+        $service = app(\App\Services\ConversationBroadcasts::class);
+        $interrupted = \Mockery::mock(\App\Services\ConversationBroadcasts::class)->makePartial();
+        $interrupted->shouldReceive('deliver')->once()->andReturn(false);
+        $this->app->instance(\App\Services\ConversationBroadcasts::class, $interrupted);
+
+        $chat = $this->actingAs($creative)->postJson('/api/messages/conversations', ['user_id' => $user->id])->json('id');
+        $path = "/api/messages/conversations/$chat/messages";
+        $payload = ['body' => 'Sinyal tertunda.', 'client_send_id' => 'outbox-fixture'];
+        $id = $this->postJson($path, $payload)->assertOk()->json('id');
+        $this->postJson($path, $payload)->assertOk()->assertJsonPath('id', $id);
+        $this->assertDatabaseHas('conversation_broadcasts', ['message_id' => $id, 'attempts' => 0, 'status' => 'pending']);
+        \Illuminate\Support\Facades\Event::assertNotDispatched(\App\Events\ConversationUpdated::class);
+
+        $this->app->instance(\App\Services\ConversationBroadcasts::class, $service);
+        $this->artisan('creative:retry-notification-broadcasts')->expectsOutput('Sinyal dicoba ulang: 1')->assertSuccessful();
+        $this->artisan('creative:retry-notification-broadcasts')->expectsOutput('Sinyal dicoba ulang: 0')->assertSuccessful();
+        \Illuminate\Support\Facades\Event::assertDispatchedTimes(\App\Events\ConversationUpdated::class, 1);
+        $this->assertDatabaseCount('messages', 1);
+        $this->assertDatabaseCount('notifications', 1);
+        $this->assertDatabaseCount('conversation_broadcasts', 0);
+    }
+
     public function test_private_channel_authorization_requires_membership(): void
     {
         config(['broadcasting.default' => 'pusher', 'broadcasting.connections.pusher.key' => 'test-key',

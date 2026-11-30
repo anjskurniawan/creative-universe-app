@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 class DoranSessionController extends Controller
 {
@@ -23,23 +24,39 @@ class DoranSessionController extends Controller
         $url = config('doran.url');
         $key = config('doran.key');
         $field = config('doran.subject_field');
-        abort_unless($url && parse_url($url, PHP_URL_SCHEME) === 'https' && $key && $field, 503, 'Konfigurasi identitas Doran belum lengkap.');
+        if (! $url || parse_url($url, PHP_URL_SCHEME) !== 'https' || ! $key || ! $field) {
+            $this->providerFailure($request, 'provider_unconfigured', 'Konfigurasi identitas Doran belum lengkap.');
+        }
 
         try {
             $response = Http::acceptJson()->connectTimeout(5)->timeout(15)->withoutRedirecting()
                 ->withQueryParameters(['X-API-KEY' => $key])
                 ->post($url, $input + ['X-API-KEY' => $key, 'from' => 'creative']);
-        } catch (ConnectionException) {
-            app(AccountDevices::class)->audit($request, 'doran', 'failed', null, 'provider_unavailable');
-            abort(503, 'Layanan Doran belum dapat dihubungi.');
+        } catch (ConnectionException $failure) {
+            $cause = $failure->getPrevious();
+            $errno = $cause instanceof \GuzzleHttp\Exception\ConnectException
+                ? ($cause->getHandlerContext()['errno'] ?? null) : null;
+            $reason = match ($errno) {
+                6 => 'provider_dns_failed',
+                28 => 'provider_timeout',
+                35, 51, 58, 60, 77 => 'provider_tls_failed',
+                default => 'provider_connection_failed',
+            };
+            $this->providerFailure($request, $reason, 'Layanan Doran belum dapat dihubungi.');
         }
 
         if ($response->serverError() || in_array($response->status(), [429, 403], true) || $response->redirect()) {
-            app(AccountDevices::class)->audit($request, 'doran', 'failed', null, 'provider_unavailable');
-            abort(503, 'Layanan Doran belum dapat digunakan.');
+            $this->providerFailure($request, 'provider_http_'.$response->status(), 'Layanan Doran belum dapat digunakan.');
         }
-        if (! $response->successful() || ! in_array($response->json('status'), [true, 'success'], true)) {
-            app(AccountDevices::class)->audit($request, 'doran', 'failed', null, 'invalid_credentials');
+        $result = $response->json('status');
+        if (! $response->successful() || ! in_array($result, [true, 'success'], true)) {
+            $reason = match (true) {
+                $response->status() === 401 => 'invalid_credentials',
+                ! $response->successful() => 'provider_http_'.$response->status(),
+                $result === false => 'provider_login_rejected',
+                default => 'provider_unrecognized_login_status',
+            };
+            app(AccountDevices::class)->audit($request, 'doran', 'failed', null, $reason);
             abort(401, 'Kredensial Doran tidak valid.');
         }
 
@@ -98,5 +115,13 @@ class DoranSessionController extends Controller
         app(AccountDevices::class)->audit($request, 'doran', 'success', $id);
 
         return app(LocalSessionController::class)->show($request);
+    }
+
+    private function providerFailure(Request $request, string $reason, string $message): never
+    {
+        app(AccountDevices::class)->audit($request, 'doran', 'failed', null, $reason);
+        Log::warning('Integrasi login Doran gagal.', ['reason_code' => $reason]);
+
+        abort(503, $message);
     }
 }

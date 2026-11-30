@@ -1,7 +1,10 @@
 <?php
 
 use App\Http\Controllers\DirectMessagesController;
+use App\Http\Controllers\CreativeLeadershipController;
 use App\Http\Controllers\NotificationCenterController;
+use App\Http\Controllers\SupportTicketController;
+use App\Http\Controllers\SupportGuideController;
 use App\Http\Controllers\Auth\AccountActivityController;
 use App\Http\Controllers\Auth\AccountManagementController;
 use App\Http\Controllers\Auth\AccountSettingsController;
@@ -69,6 +72,9 @@ Route::get('/', function () {
 Route::get('/api/admin/dashboard', [LocalSessionController::class, 'dashboard'])
     ->middleware(['auth:web', EnsureAccountAccess::class]);
 
+Route::get('/api/admin/dashboard/broadcast-incidents', [LocalSessionController::class, 'broadcastIncidents'])
+    ->middleware(['auth:web', EnsureAccountAccess::class]);
+
 Route::get('/api/admin/dashboard/activity', [LocalSessionController::class, 'dashboardActivity'])
     ->middleware(['auth:web', EnsureAccountAccess::class]);
 
@@ -84,11 +90,30 @@ Route::get('/api/admin/dashboard/maintenance/{reference?}', [LocalSessionControl
 Route::post('/api/admin/dashboard/maintenance', [LocalSessionController::class, 'runMaintenanceAction'])
     ->middleware(['auth:web', EnsureAccountAccess::class, 'throttle:12,1,maintenance-actions']);
 
-Route::get('/api/creative-leadership/dashboard', [OnboardingController::class, 'leadershipDashboard'])
-    ->middleware(['auth:web', EnsureAccountAccess::class, EnsureOnboardingComplete::class]);
+Route::prefix('api/creative-leadership')->middleware(['auth:web', EnsureAccountAccess::class, EnsureOnboardingComplete::class])->group(function () {
+    Route::get('/dashboard', [CreativeLeadershipController::class, 'dashboard']);
+    Route::get('/members', [CreativeLeadershipController::class, 'members']);
+    Route::get('/members/{member}/history', [CreativeLeadershipController::class, 'memberHistory'])->whereNumber('member');
+    Route::get('/assessment', [CreativeLeadershipController::class, 'assessment']);
+});
 
 Route::get('/api/home', \App\Http\Controllers\PortalHomeController::class)
     ->middleware(['auth:web', EnsureAccountAccess::class]);
+
+Route::get('/api/support/status', [SupportGuideController::class, 'status']);
+Route::get('/api/support/guides', [SupportGuideController::class, 'index'])
+    ->middleware(['auth:web', EnsureAccountAccess::class, EnsureOnboardingComplete::class]);
+
+Route::prefix('api/support/tickets')->middleware(['auth:web', EnsureAccountAccess::class, EnsureOnboardingComplete::class])->group(function () {
+    Route::get('/', [SupportTicketController::class, 'index']);
+    Route::post('/', [SupportTicketController::class, 'store']);
+    Route::get('/{ticket}', [SupportTicketController::class, 'show'])->whereNumber('ticket');
+    Route::get('/{ticket}/attachment', [SupportTicketController::class, 'download'])->whereNumber('ticket');
+    Route::get('/{ticket}/object', [SupportTicketController::class, 'openObject'])->whereNumber('ticket');
+    Route::post('/{ticket}/claim', [SupportTicketController::class, 'claim'])->whereNumber('ticket');
+    Route::post('/{ticket}/transitions', [SupportTicketController::class, 'transition'])->whereNumber('ticket');
+    Route::post('/{ticket}/handoffs', [SupportTicketController::class, 'handoff'])->whereNumber('ticket');
+});
 
 Route::prefix('api/messages')->middleware(['auth:web', EnsureAccountAccess::class, EnsureOnboardingComplete::class])->group(function () {
     Route::get('/contacts', [DirectMessagesController::class, 'contacts']);
@@ -100,11 +125,16 @@ Route::prefix('api/messages')->middleware(['auth:web', EnsureAccountAccess::clas
     Route::get('/conversations/{conversation}/attachments/{attachment}', [DirectMessagesController::class, 'download'])->whereNumber('conversation')->whereNumber('attachment');
     Route::post('/conversations/{conversation}/attachments', [DirectMessagesController::class, 'sendAttachment'])->whereNumber('conversation');
     Route::get('/conversations/{conversation}/messages', [DirectMessagesController::class, 'history'])->whereNumber('conversation');
+    Route::get('/conversations/{conversation}/messages/{message}', [DirectMessagesController::class, 'message'])
+        ->whereNumber('conversation')->whereNumber('message');
+    Route::get('/conversations/{conversation}/messages/{message}/reference', [DirectMessagesController::class, 'openReference'])
+        ->whereNumber('conversation')->whereNumber('message');
     Route::post('/conversations/{conversation}/messages', [DirectMessagesController::class, 'send'])->whereNumber('conversation');
 });
 
 Route::prefix('api/notifications')->middleware(['auth:web', EnsureAccountAccess::class, EnsureOnboardingComplete::class])->group(function () {
     Route::get('/', [NotificationCenterController::class, 'index']);
+    Route::get('/realtime', [NotificationCenterController::class, 'realtime']);
     Route::post('/read-all', [NotificationCenterController::class, 'readAll']);
     Route::post('/{notification}/read', [NotificationCenterController::class, 'read'])->whereNumber('notification');
     Route::post('/{notification}/open', [NotificationCenterController::class, 'open'])->whereNumber('notification');
