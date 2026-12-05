@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\DoranFixtureLoginController;
 use App\Http\Controllers\Auth\FixtureOnboardingController;
 use App\Http\Controllers\Auth\FixturePortalController;
 use App\Http\Controllers\Auth\LocalPortalSessionController;
+use App\Http\Controllers\Auth\PortalOnboardingController;
 use App\Http\Controllers\Auth\PortalSessionController;
 use App\Http\Controllers\FixtureAssessmentController;
 use App\Http\Controllers\FixtureCommunicationController;
@@ -41,8 +42,17 @@ Route::prefix('api/portal')->name('portal.')
         Route::get('csrf', 'csrf');
         Route::post('login', 'login')->middleware('throttle:5,1');
         Route::get('home', 'home')->name('home');
-        Route::get('onboarding', 'onboarding')->name('onboarding');
         Route::post('logout', 'logout');
+    });
+
+Route::prefix('api/portal')->name('portal.')
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalOnboardingController::class)->group(function () {
+        Route::get('onboarding', 'status')->name('onboarding');
+        Route::post('onboarding', 'submit');
+        Route::get('creative-approvals', 'index');
+        Route::get('creative-approvals/{candidate}', 'show')->whereNumber('candidate');
+        Route::post('creative-approvals/{candidate}/decision', 'decision')->whereNumber('candidate');
     });
 
 // Fixture routes retain their separate testing-only gate.

@@ -113,21 +113,6 @@ final class PortalSessionController
         return response()->json(['id' => $current['user']->id, 'name' => $current['user']->name, 'role' => $current['role']]);
     }
 
-    public function onboarding(Request $request): JsonResponse
-    {
-        $current = $this->sessions->current($request);
-        abort_unless($current['provider'] === 'doran', 403);
-        $status = ['state' => $current['state']];
-        if ($current['state'] === 'onboarding_required') {
-            $status['name'] = $current['user']->name;
-        }
-        if ($current['state'] === 'completed') {
-            $status['destination'] = route('portal.home', absolute: false);
-        }
-
-        return response()->json($status);
-    }
-
     public function logout(Request $request): Response
     {
         $current = $this->sessions->current($request);

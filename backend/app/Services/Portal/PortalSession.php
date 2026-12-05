@@ -55,7 +55,7 @@ final class PortalSession
             $role = $access?->role;
             $allowed = match ($state) {
                 'onboarding_required', 'pending' => $access === null,
-                'completed' => $access?->access_enabled && in_array($role, ['member', ...self::CREATIVE_LEADERS, ...self::CREATIVE_AGENTS], true),
+                'completed' => $access?->access_enabled && ($role === 'member' || $this->isCreativeMember($user->id, $role)),
                 default => false,
             };
         }
@@ -74,10 +74,28 @@ final class PortalSession
         return compact('user', 'device', 'provider', 'state', 'role');
     }
 
+    public function hasRejectedOnboarding(Request $request): bool
+    {
+        $token = $request->session()->get(self::TOKEN);
+
+        return is_string($token) && $request->session()->get(self::PROVIDER) === 'doran'
+            && DB::table('portal_onboarding_rejections')->where('token_hash', hash('sha256', $token))
+                ->where('expires_at', '>', now())->exists();
+    }
+
     public function forget(Request $request): void
     {
         Auth::guard('web')->logoutCurrentDevice();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+    }
+
+    private function isCreativeMember(int $user, string $role): bool
+    {
+        return in_array($role, [...self::CREATIVE_LEADERS, ...self::CREATIVE_AGENTS], true)
+            && DB::table('creative_memberships')->join('users', 'users.id', '=', 'creative_memberships.user_id')
+                ->join('departments', 'departments.id', '=', 'users.department_id')
+                ->where('creative_memberships.user_id', $user)->where('creative_memberships.role', $role)
+                ->where('departments.code', 'creative')->whereNull('creative_memberships.ended_at')->exists();
     }
 }
