@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'development_admin' => env('CU_DEVELOPMENT_ADMIN', false),
+
 
     /*
     |--------------------------------------------------------------------------

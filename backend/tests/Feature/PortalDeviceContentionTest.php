@@ -11,6 +11,50 @@ use Tests\TestCase;
 
 class PortalDeviceContentionTest extends TestCase
 {
+    public function test_stale_credential_cannot_reserve_after_password_change_on_another_connection(): void
+    {
+        $this->assertSame('testing', app()->environment());
+        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $scratch = getenv('LOCALAPPDATA').'/hermes/cache/scratch';
+        $file = tempnam($scratch, 'cu-be21-');
+        $this->assertIsString($file);
+        $this->assertSame(realpath($scratch), realpath(dirname($file)));
+
+        try {
+            $config = array_replace(config('database.connections.sqlite'), [
+                'url' => null, 'database' => $file, 'busy_timeout' => 1, 'foreign_key_constraints' => true,
+            ]);
+            config(['database.connections.portal_a' => $config, 'database.connections.portal_b' => $config]);
+            DB::setDefaultConnection('portal_a');
+            $this->assertSame(0, Artisan::call('migrate', ['--database' => 'portal_a']));
+            $a = DB::connection('portal_a');
+            $b = DB::connection('portal_b');
+            $this->assertNotSame($a->getPdo(), $b->getPdo());
+            $this->assertSame($a->selectOne('PRAGMA database_list')->file, $b->selectOne('PRAGMA database_list')->file);
+            $user = $a->table('users')->insertGetId(['name' => 'synthetic']);
+            $a->table('user_roles')->insert(['user_id' => $user, 'role' => 'admin', 'access_enabled' => true]);
+            $identity = $a->table('auth_identities')->insertGetId([
+                'user_id' => $user, 'provider' => 'local', 'provider_subject' => 'dev-admin:synthetic',
+                'username' => 'synthetic', 'password_hash' => 'old-synthetic-hash',
+            ]);
+            $observed = $a->table('auth_identities')->where('id', $identity)->value('password_hash');
+            $b->table('auth_identities')->where('id', $identity)->update(['password_hash' => 'new-synthetic-hash']);
+
+            try {
+                app(PortalDeviceSessions::class)->reserve($user, 'stale-token', 'synthetic', null, [$identity, $observed]);
+                $this->fail('A stale credential reserved a device after a password change.');
+            } catch (HttpException $exception) {
+                $this->assertSame(401, $exception->getStatusCode());
+            }
+            $this->assertSame(0, $a->table('account_device_sessions')->count());
+        } finally {
+            DB::setDefaultConnection('sqlite');
+            DB::purge('portal_a');
+            DB::purge('portal_b');
+            unlink($file);
+        }
+    }
+
     public function test_overlapping_writers_cannot_allocate_a_fifth_slot_or_replace_a_revoked_device(): void
     {
         $this->assertSame('testing', app()->environment());

@@ -8,12 +8,17 @@ use Illuminate\Support\Facades\DB;
 
 class PortalDeviceSessions
 {
-    public function reserve(int $user, string $token, string $label, ?int $replace): ?int
+    public function reserve(int $user, string $token, string $label, ?int $replace, ?array $credential = null): ?int
     {
-        return DB::transaction(function () use ($user, $token, $label, $replace) {
+        return DB::transaction(function () use ($user, $token, $label, $replace, $credential) {
             // Take the SQLite write lock before reading availability, including on the non-replacement path.
             $this->release($this->occupied($user)->where('last_activity_at', '<=', $this->cutoff()));
             abort_unless($this->role($user) === 'admin', 401);
+            if ($credential !== null) {
+                abort_unless(DB::table('auth_identities')->where('id', $credential[0])
+                    ->where('user_id', $user)->where('provider', 'local')
+                    ->where('password_hash', $credential[1])->exists(), 401, 'Login rejected.');
+            }
 
             if ($replace !== null) {
                 abort_unless($this->release($this->active($user)->where('id', $replace)) === 1, 404);

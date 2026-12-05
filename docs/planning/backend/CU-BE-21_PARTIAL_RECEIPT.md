@@ -1,0 +1,103 @@
+# CU-BE-21: receipt parsial run 24
+
+Status: BELUM ACCEPTED. Kartu `t_09eb93c1`, board `creative-universe-rebuild`. Working tree lokal di atas `5ed532c4e606a8bd1e9ee92ce92f08fe873d3d09`, termasuk perubahan yang sudah ada sebelum run. Induk CU-BE-20 dan receipt-nya dibaca; spesifikasi dan batas G1 dalam CU-BE-02 dan keputusan OD-03/04/05/06 tetap berlaku. Tidak ada acceptance G1 atau produksi.
+
+## Slice perangkat Admin development
+
+Ditambahkan `GET /api/dev/admin/devices` dan `DELETE /api/dev/admin/devices/{device}` pada middleware development yang sudah ada. Daftar hanya perangkat aktif akun sendiri; pencabutan akun lain menghasilkan 404, perangkat saat ini 409, perangkat lain milik sendiri 204. Home dan kedua route memakai pemeriksaan perangkat dan role Admin terkini yang sama; sesi yang telah dicabut invalid pada pemeriksaan berikutnya. Route fixture tidak diubah. Ini bukan pemilih perangkat pada login kelima dan belum mencakup seluruh acceptance kartu.
+
+TDD: tes baru awalnya gagal dengan 404 pada GET devices, lalu lulus 1 tes/14 asersi dengan PHP 8.5.7. PHPUnit penuh menggunakan konfigurasi SQLite `:memory:` lulus 80 tes/1.137 asersi. `git diff --check` dan syntax controller serta tes lulus. Pemeriksaan diff route dibanding HEAD mencakup perubahan historis pengguna yang sudah ada; perubahan run ini hanya dua route, controller dan tes yang disebut. Controller dan tes belum terlacak Git sehingga tidak tercakup `git diff --check`. Belum ada smoke HTTP socket untuk route baru, CSRF/gate baru belum diverifikasi langsung melalui socket; feature test menonaktifkan middleware CSRF. Tidak boleh menyimpulkan acceptance HTTP dari tes feature ini.
+
+## Lanjutan yang masih diperlukan
+
+Lanjutkan pada kartu yang sama, tanpa menimpa perubahan yang sudah ada. Audit slice ini dan jalankan smoke HTTP loopback dengan salinan aplikasi tanpa dotenv dan SQLite disposable, termasuk CSRF, sesi yang dicabut, akses lintas akun, empat slot dan gate production/opt-out. Lengkapi slice bebas gate untuk profil, histori, kredensial/pemulihan development, onboarding/approval/rejection, RBAC, perpindahan divisi dan lifecycle, serta Doran port sandbox yang aman, memakai tes RED-GREEN dan kebijakan development yang eksplisit. Bedakan perilaku fixture dari jalur operasional dan catat gap PRD yang masih belum dipenuhi. Tidak ada dasar untuk menutup kartu sebagai done atau blocked hanya dari progres ini. OD-03/04/05/06 tetap milik pemilik yang tertera di BACKEND_OPEN_DECISIONS.md; jangan menganggap keputusan development sebagai persetujuan mereka.
+
+## Progres run 25: profil baca-saja
+
+Induk, histori dan receipt sebelumnya dibaca. Tambah `GET /api/dev/admin/profile` pada gate Admin development yang sudah ada. Hanya mengembalikan ID, nama dan role principal saat ini dengan `Cache-Control: private, no-store`; validasi sesi perangkat dan role terbaru menggunakan `current()` yang sama dengan Home. Ini bukan profil lengkap atau fitur pengubahan profil. Route dan controller fixture tidak dibuka.
+
+TDD: tes baru RED 404 saat mengharapkan 401 pada endpoint anonim, lalu GREEN 1 tes/11 asersi, termasuk identitas sendiri, respons tanpa hash, no-store, disable role dan sesi yang tidak kembali berlaku. Suite PHPUnit dengan PHP 8.5.7 dan SQLite in-memory: 81 tes/1.148 asersi, exit 0. `git diff --check` dan PHP lint route/controller/test lulus; controller dan test untracked tidak tercakup pemeriksaan Git. Diff route diperiksa terhadap HEAD yang juga memuat perubahan rebuild lama, bukan seluruhnya hasil run ini. Tidak ada tes HTTP socket untuk route ini atau perangkat pada run ini, sehingga acceptance lokal kartu masih belum terpenuhi. Lanjutan dan gap pada bagian sebelumnya tetap berlaku; jangan complete atau block hanya dari progres parsial ini.
+
+## Progres run 26: ubah nama sendiri
+
+Default membaca kartu, riwayat, hasil induk, traceability dan receipt kedua upaya sebelumnya. Menambahkan `PATCH /api/dev/admin/profile` pada gate development yang sama: hanya menerima nama, selalu menarget akun sesi sendiri, memeriksa device dan role terkini, dan mengembalikan `private, no-store`. Penolakan field lain mencegah pemilihan akun atau role melalui payload. Ini pilihan lokal yang reversibel, bukan kebijakan profil atau otorisasi G1 yang disetujui.
+
+TDD RED: tes baru menerima 405 alih-alih 401 karena route belum ada. GREEN: 1 tes / 14 asersi, mencakup anonim, data tidak valid, field ID asing, perubahan akun sendiri, akun lain tidak berubah dan akses nonaktif. PHP 8.5.7, suite SQLite in-memory 82 tes / 1.162 asersi lulus. Syntax ketiga file PHP dan `git diff --check` lulus; controller dan test untracked diperiksa terpisah dan tidak termasuk Git diff. Diff route dari HEAD juga mencakup perubahan rebuild sebelumnya. Feature test menonaktifkan CSRF; belum ada smoke HTTP socket untuk PATCH atau slice profile/devices sebelumnya. Acceptance lokal kartu belum terpenuhi; kebutuhan lanjutan di atas tetap berlaku. Jangan complete atau block atas dasar progres parsial ini.
+
+## Progres run 27: audit pencabutan perangkat
+
+Pencabutan perangkat lain milik Admin development kini menulis event `dev_device_revoked` dalam transaksi yang sama dengan revokasi. Upaya terhadap perangkat asing atau perangkat saat ini tetap ditolak oleh jalur sebelumnya. Event hanya mencatat akun pelaku, bukan identitas perangkat yang dicabut; histori lengkap dan kebijakan retensi masih belum ada. Test juga memastikan respons daftar memiliki `private, no-store`, yang ternyata sudah dipenuhi perilaku sebelumnya.
+
+RED pada assertion audit: tidak ada event `dev_device_revoked`. Setelah implementasi, suite PHPUnit PHP 8.5.7 pada salinan terisolasi tanpa dotenv, SQLite in-memory dan key ephemeral lulus 82 tes / 1.165 asersi. Log `synthetic membership failure` adalah injeksi kegagalan dari tes rollback yang lulus. Syntax dua file PHP dan `git diff --check` lulus; keduanya untracked sehingga diff Git tidak mencakup kontennya, perubahan run ini ditinjau melalui patch. Harness tes: `C:/Users/DoranJETE/AppData/Local/hermes/cache/scratch/cu21_test_isolated.py`. Belum ada tes kegagalan penulisan audit atau smoke HTTP socket untuk slice ini. Tidak ada acceptance lokal kartu: daftar pekerjaan dan gate di atas tetap berlaku, termasuk HTTP socket, kredensial/pemulihan, RBAC, onboarding operasional, divisi dan lifecycle. Jangan complete atau block karena parsial.
+
+## Progres run 28: verifikasi rollback audit
+
+Membaca kartu dan histori, hasil induk, traceability dan receipt sebelumnya. Menambahkan tes regresi pada `backend/tests/Feature/DevelopmentAdminTest.php`: trigger SQLite sintetis menolak insert audit `dev_device_revoked`; respons 500 diharapkan, perangkat tetap aktif, dan event tidak tercatat. Ini pengujian perilaku yang sudah ada, bukan implementasi baru atau siklus TDD RED-GREEN. Tes terarah lulus 1 tes/5 asersi. Suite lengkap pada salinan tanpa dotenv dengan SQLite in-memory dan PHP 8.5.7 lulus 83 tes/1.170 asersi. Log `synthetic audit failure` dan `synthetic membership failure` adalah injeksi kegagalan dari tes yang lulus. PHP lint dan `git diff --check` lulus; tes untracked diperiksa melalui patch karena tidak masuk Git diff. Diff route terhadap HEAD mencakup rebuild lama dan bukan perubahan run ini.
+
+BELUM ACCEPTED: HTTP socket untuk profile/devices, kredensial dan pemulihan dev, RBAC, onboarding operasional, perpindahan divisi, histori, lifecycle, empat slot dan port Doran masih memerlukan implementasi dan/atau verifikasi sesuai kartu. Lanjutkan slice bebas gate, jangan menutup atau memblokir hanya karena progres parsial. Kebijakan G1 dan integrasi riil tetap tidak disahkan.
+
+## Progres run 29: audit perubahan profil
+
+Perubahan nama profil Admin development sekarang mencatat `dev_profile_updated` dalam transaksi yang sama. Jika penulisan audit gagal, perubahan nama dibatalkan. Event mencatat ID akun, bukan nilai nama sebelum atau sesudah; ini belum merupakan histori profil lengkap atau persetujuan kebijakan G1.
+
+TDD RED: tes terarah gagal karena event audit tidak ada. GREEN: 1 tes / 6 asersi, termasuk injeksi kegagalan audit sintetis dan rollback nama. Suite lengkap dengan PHP 8.5.7 pada salinan tanpa dotenv dan SQLite in-memory: 84 tes / 1.176 asersi lulus. Log exception sintetis adalah bagian tes rollback yang lulus. PHP lint controller dan tes, serta `git diff --check` lulus. Controller dan tes untracked tidak termasuk Git diff; patch spesifik run ini diperiksa terpisah. Harness `C:/Users/DoranJETE/AppData/Local/hermes/cache/scratch/cu21_test_isolated.py`.
+
+BELUM ACCEPTED: kebutuhan run 28 tetap berlaku, termasuk smoke HTTP socket dan slice operasional yang belum dikerjakan. Lanjutkan pada kartu ini, jangan complete atau block hanya karena progres parsial.
+
+## Progres run 30: smoke HTTP tambahan
+
+Audit kartu, histori, induk, traceability, controller dan tes Admin development. Tidak ada perubahan kode aplikasi pada run ini. Pada salinan aplikasi tanpa dotenv dan storage pengguna, dengan SQLite disposable, PHP 8.5.7 dan server loopback, 21 migrasi lulus dan foreign key check bersih. HTTP nyata: GET profil dan perangkat 200, PATCH profil tanpa CSRF 419 dan dengan CSRF 200, DELETE perangkat sendiri tanpa CSRF 419 dan dengan CSRF 409. Route profil/perangkat mengembalikan 404 pada production dan local tanpa opt-in, tanpa perubahan tabel sesi. Login/logout, demosi, sesi lama dan throttle juga diuji oleh harness induk. Harness tambahan: `C:/Users/DoranJETE/AppData/Local/hermes/cache/scratch/cu21_http_verify.py`, bergantung pada `cu_be20_verify.py` di direktori yang sama.
+
+Suite terisolasi SQLite in-memory lulus 84 tes / 1.176 asersi; log exception sintetis berasal dari tes rollback yang lulus. PHP lint controller dan tes serta `git diff --check` lulus. Kedua file PHP untracked tidak tercakup Git diff dan dibaca langsung. Smoke ini belum menguji lintas akun, revoke perangkat lain atau batas empat slot melalui socket; coverage feature sebelumnya bukan pengganti bukti tersebut.
+
+BELUM ACCEPTED: selain gap socket di atas, kredensial/pemulihan development, RBAC, onboarding operasional, perpindahan divisi, histori, lifecycle dan port Doran aman masih memerlukan implementasi atau verifikasi sesuai kartu. Lanjutkan slice bebas gate pada kartu ini. OD-03/04/05/06 dan batas produksi tetap berlaku; jangan complete atau block karena progres parsial.
+
+## Progres run 31: batas perangkat melalui HTTP
+
+Audit kartu, hasil induk, traceability, receipt, controller dan tes yang ada. Tidak ada perubahan kode aplikasi. Smoke HTTP loopback menggunakan salinan tanpa dotenv dan storage pengguna, PHP 8.5.7 dan SQLite file disposable: 21 migrasi lulus dan foreign key check kosong. Empat login akun sintetis berhasil; login kelima ditolak 409. Penghapusan perangkat akun lain ditolak 404, penghapusan tanpa CSRF ditolak 419, pencabutan perangkat sendiri lain berhasil 204, sesi yang dicabut ditolak 401, akun lain tetap dapat mengakses Home, dan login kelima berhasil setelah slot dilepas. Cache limiter dikosongkan hanya pada database disposable di antara skenario, sehingga tes ini tidak membuktikan perilaku throttle berkelanjutan. Harness sementara: `C:/Users/DoranJETE/AppData/Local/hermes/cache/scratch/cu21_devices_socket.py`, bergantung pada `cu_be20_verify.py`; file scratch dapat kedaluwarsa.
+
+Suite terisolasi tanpa dotenv, SQLite in-memory, PHP 8.5.7: 84 tes / 1.176 asersi lulus. Log exception sintetis adalah injeksi kegagalan pada tes rollback. `git diff --check` lulus untuk file terlacak; controller dan test untracked dibaca langsung. Tidak ada perubahan kode atau acceptance baru di luar skenario di atas. Kartu BELUM ACCEPTED: kredensial/pemulihan development, RBAC, onboarding operasional, perpindahan divisi, histori, lifecycle dan port Doran aman tetap harus dikerjakan atau diverifikasi; fixture bukan pengganti jalur operasional. Lanjutkan slice bebas gate pada kartu ini, jangan complete atau block hanya karena parsial.
+
+## Progres run 32: histori akses akun sendiri
+
+Ditambahkan `GET /api/dev/admin/history` pada gate Admin development. Mengembalikan maksimal 100 event terakhir milik principal saat ini, hanya `reason_code` dan waktu, dengan `private, no-store`. Akses memakai pemeriksaan device dan role terbaru. Ini hanya tampilan terbatas atas audit yang sudah tersedia, bukan histori akses lengkap atau kebijakan retensi G1. Query belum memiliki pagination.
+
+TDD RED: 404 ketika tes mengharapkan 401 untuk anonim. GREEN: 1 tes / 13 asersi, termasuk pemisahan akun, data yang ditampilkan, no-store dan pencabutan akses. Suite PHPUnit PHP 8.5.7 pada salinan tanpa dotenv dan SQLite in-memory lulus 85 tes / 1.189 asersi. Log error sintetis dihasilkan tes rollback. Lint tiga file PHP dan `git diff --check` lulus; controller dan tes untracked tidak tercakup Git diff dan patch run ini diperiksa terpisah. Endpoint baru belum diuji melalui socket HTTP, batas 100 dan urutan belum diuji secara khusus.
+
+BELUM ACCEPTED: lanjutkan smoke HTTP endpoint histori, tes batas dan urutan, lalu kredensial/pemulihan, RBAC, onboarding operasional, divisi, lifecycle dan Doran sandbox sesuai batas kartu. Tidak ada persetujuan G1 atau klaim produksi. Jangan complete atau block karena progres parsial.
+
+## Progres run 33: regresi batas histori
+
+Menambahkan tes terhadap perilaku histori yang sudah ada, tanpa perubahan kode aplikasi: 105 event sintetis akun sendiri diselingi 105 event akun lain. Respons berisi tepat 100 event milik sendiri, berurutan menurun berdasarkan ID penyisipan. Ini bukan siklus RED-GREEN karena tidak menambahkan perilaku baru. Tes terarah lulus 1 tes / 6 asersi; suite penuh PHP 8.5.7 di salinan tanpa dotenv, SQLite in-memory, lulus 86 tes / 1.195 asersi. Log kegagalan sintetis berasal dari tes rollback. PHP lint dan git diff --check lulus; file tes untracked, patch-nya ditinjau langsung dan tidak termasuk git diff.
+
+BELUM ACCEPTED: HTTP socket endpoint histori dan pekerjaan operasional pada bagian sebelumnya belum selesai. Tidak ada alasan memblokir kartu hanya karena progres parsial. Berikutnya uji histori via HTTP loopback terisolasi, lalu lanjutkan slice kredensial/pemulihan Admin development dan area lain sesuai batas OD-03/04/05/06. Tidak ada klaim acceptance G1 atau produksi.
+
+## Progres run 34: histori lewat HTTP loopback
+
+Induk, histori kartu, traceability, receipt serta controller dan tes Admin dibaca. Tanpa perubahan kode aplikasi, smoke HTTP memakai salinan tanpa dotenv dan storage pengguna, PHP 8.5.7, dua akun sintetis dan SQLite file disposable. Ke-21 migrasi lulus dan foreign key check kosong. History anonim 401, akun masuk 200 dengan hanya event sendiri dan field reason_code/created_at meskipun akun kedua masuk; setelah akses akun pertama dinonaktifkan, history menghasilkan 403 kemudian 401, sedangkan akun kedua tetap 200. Pada production dan local tanpa opt-in, history 404 tanpa perubahan tabel sesi. Harness scratch `C:/Users/DoranJETE/AppData/Local/hermes/cache/scratch/cu21_history_socket.py` memakai `cu_be20_verify.py`; scratch dapat kedaluwarsa. Tes ini tidak memeriksa header no-store melalui socket; header diuji feature test.
+
+Suite penuh pada salinan tanpa dotenv, SQLite in-memory dan PHP 8.5.7 lulus 86 tes / 1.195 asersi; exception sintetis dalam log berasal dari tes rollback. `git diff --check` lulus untuk file terlacak; controller dan tes untracked dibaca langsung dan lint PHP keduanya lulus. Tidak ada implementasi baru pada run ini.
+
+BELUM ACCEPTED: perubahan/pemulihan kredensial development, RBAC, onboarding operasional, perpindahan divisi, lifecycle dan Doran sandbox masih memerlukan implementasi dan/atau verifikasi. Lanjutkan slice bebas gate pada kartu ini, mulai dari kredensial development, tanpa menganggap kebijakan G1 telah disahkan. Jangan complete atau block karena progres parsial.
+
+## Progres run 35: draft perubahan sandi, default tertutup
+
+Menambahkan draft POST `/api/dev/admin/password`, dengan pemeriksaan sandi lama, batas sandi sintetis, update hash bersyarat, pencabutan registry perangkat dan audit dalam satu transaksi. Sesi pemanggil diakhiri setelah commit. Ini pilihan eksperimen lokal, bukan keputusan OD-03 atau recovery Admin. Endpoint sengaja 404 secara default melalui `app.development_password_change`, yang tidak dipetakan ke konfigurasi runtime; tes mengaktifkannya hanya dalam memori. Jangan mengaktifkan draft ini di runtime: login memeriksa hash sebelum reservasi perangkat sehingga login yang berlangsung bersamaan dengan perubahan sandi berpotensi memperoleh sesi setelah revokasi. Butuh reproduksi dua koneksi dan perbaikan sinkronisasi sebelum membuka gate, termasuk pembuktian rollback audit, sesi perangkat lain, lintas akun dan socket HTTP/CSRF.
+
+TDD RED 404 dibanding 422; GREEN awal 1 tes/9 asersi. Sesudah gate default tertutup dan assertion 404, suite salinan tanpa dotenv PHP 8.5.7 SQLite in-memory lulus 87 tes/1.205 asersi. Tes feature mematikan CSRF. Log exception sintetis di stderr berasal dari tes rollback lama. PHP lint controller dan tes serta `git diff --check` lulus; route diff dibanding HEAD mencakup rebuild historis, controller dan tes untracked ditinjau melalui patch, bukan git diff. Tidak ada smoke HTTP untuk draft ini. Tidak ada acceptance lokal kartu; lanjutkan race tersebut, verifikasi gate, dan slice kredensial/pemulihan, RBAC, onboarding, divisi, lifecycle dan port Doran. Jangan complete atau block karena parsial.
+
+## Progres run 36: penolakan hash stale saat reservasi
+
+Pada `PortalDeviceSessions::reserve`, sesudah mengambil write lock SQLite dan sebelum membuat perangkat, pemeriksaan opsional membandingkan identitas serta hash yang diperiksa login dengan data terkini. Jalur login Admin development dan login fixture lokal meneruskan identitas dan hash yang sudah diverifikasi. Patch kedua jalur dan service yang untracked ditinjau langsung, bukan melalui diff Git. Gate draft perubahan sandi tetap tertutup secara default, tidak ada setting runtime baru.
+
+TDD RED: tes baru dua koneksi pada satu SQLite file disposable menunjukkan hash yang sudah diganti oleh koneksi lain masih dapat mereservasi perangkat. GREEN: tes yang sama lulus 1 tes/9 asersi, termasuk bukti dua PDO berbeda dan file yang sama, penolakan 401 serta tidak ada perangkat baru. Ini menguji urutan interleaving deterministik di service, bukan dua request HTTP paralel atau pembuktian semua urutan race perubahan sandi. Suite PHP 8.5.7 pada salinan tanpa dotenv dan SQLite in-memory lulus 88 tes/1.214 asersi, dengan tes contention menggunakan file disposable; log exception sintetis berasal dari tes rollback. Smoke HTTP loopback pascaperubahan lulus empat slot, penolakan kelima, isolasi akun, CSRF, revoke, stale session dan pemakaian ulang slot, dengan 21 migrasi disposable. `git diff --check` untuk file terlacak dan PHP lint empat file yang berubah lulus.
+
+BELUM ACCEPTED: jangan aktifkan draft password. Masih perlu menguji kedua urutan transaksi login/perubahan sandi, rollback audit, sesi lain, lintas akun dan HTTP/CSRF; selain itu recovery development, RBAC, onboarding operasional, divisi, lifecycle dan Doran sandbox belum selesai. Tidak ada bukti MySQL, staging, G1 atau produksi. Lanjutkan slice bebas gate pada kartu ini, jangan complete atau block karena progres parsial.
+
+## Progres run 37: rollback audit perubahan sandi
+
+Menambahkan tes regresi untuk perilaku draft yang sudah ada, bukan implementasi baru atau siklus RED-GREEN. Trigger SQLite sintetis menggagalkan audit perubahan sandi. Tes memastikan respons 500, hash semula tetap berlaku, perangkat lain milik akun dan perangkat akun berbeda tetap aktif, event tidak tersimpan, serta sesi pemanggil masih dapat mengakses Home. Tes mengaktifkan gate hanya dalam konfigurasi in-memory dan mematikan CSRF pada feature client. Tidak ada perubahan kode aplikasi atau pembukaan gate runtime.
+
+PHP 8.5.7 pada salinan tanpa dotenv dan SQLite in-memory: tes terarah lulus dan suite penuh lulus 89 tes / 1.223 asersi. Error audit sintetis dan error rollback sintetis lain pada log adalah injeksi yang diharapkan. PHP lint file tes dan `git diff --check` lulus; file tes untracked, sehingga patch ditinjau langsung dan tidak termasuk Git diff. Harness `C:/Users/DoranJETE/AppData/Local/hermes/cache/scratch/cu21_test_isolated.py` dapat kedaluwarsa.
+
+BELUM ACCEPTED: lanjutkan pembuktian kedua urutan transaksi, sesi lain, lintas akun saat perubahan sukses, HTTP/CSRF dan gate default; jangan aktifkan draft password sebelum aman. Recovery development, RBAC, onboarding operasional, divisi, lifecycle dan Doran sandbox masih memerlukan pekerjaan. Ini bukan bukti G1, MySQL atau produksi. Jangan complete atau block hanya karena progres parsial.
