@@ -7,8 +7,9 @@ const nextConfig: NextConfig = {
     agentUpgrade: false,
     mcpServer: false,
   },
-  cacheComponents: true,
-  partialPrefetching: true,
+  output: "export",
+  trailingSlash: true,
+  images: { unoptimized: true },
   turbopack: {
     rules: {
       "*.css": {
