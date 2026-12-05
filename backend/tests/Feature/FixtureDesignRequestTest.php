@@ -82,7 +82,7 @@ class FixtureDesignRequestTest extends TestCase
     {
         $this->assertSame('testing', app()->environment());
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
-        $scratch = realpath(getenv('LOCALAPPDATA').'/hermes/cache/scratch');
+        $scratch = realpath(sys_get_temp_dir());
         $this->assertIsString($scratch);
         $file = tempnam($scratch, 'cu-be10-');
         $this->assertIsString($file);

@@ -15,7 +15,7 @@ class PortalDeviceContentionTest extends TestCase
     {
         $this->assertSame('testing', app()->environment());
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
-        $scratch = getenv('LOCALAPPDATA').'/hermes/cache/scratch';
+        $scratch = sys_get_temp_dir();
         $file = tempnam($scratch, 'cu-be21-');
         $this->assertIsString($file);
         $this->assertSame(realpath($scratch), realpath(dirname($file)));
@@ -59,7 +59,7 @@ class PortalDeviceContentionTest extends TestCase
     {
         $this->assertSame('testing', app()->environment());
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
-        $scratch = getenv('LOCALAPPDATA').'/hermes/cache/scratch';
+        $scratch = sys_get_temp_dir();
         $file = tempnam($scratch, 'cu-be04-');
         $this->assertIsString($file);
         $this->assertSame(realpath($scratch), realpath(dirname($file)));
