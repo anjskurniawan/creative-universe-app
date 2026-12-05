@@ -13,6 +13,7 @@ use App\Http\Controllers\Auth\DoranSessionController;
 use App\Http\Controllers\Auth\LocalSessionController;
 use App\Http\Controllers\Auth\OnboardingController;
 use App\Http\Controllers\Auth\OwnAccountController;
+use App\Http\Controllers\Auth\PortalSessionController;
 use App\Http\Middleware\EnsureAccountAccess;
 use App\Http\Middleware\EnsureOnboardingComplete;
 use Illuminate\Support\Facades\Route;
@@ -29,6 +30,7 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::prefix('api/auth')->group(function () {
+    Route::post('/login', [PortalSessionController::class, 'store']);
     Route::post('/doran/login', [DoranSessionController::class, 'store'])->middleware('throttle:5,1,doran-login');
     Route::post('/local/login', [LocalSessionController::class, 'store'])->middleware('throttle:5,1,local-login');
 

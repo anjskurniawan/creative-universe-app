@@ -1,7 +1,14 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  output: "export",
+  agentRules: false,
+  experimental: {
+    agentFeedback: false,
+    agentUpgrade: false,
+    mcpServer: false,
+  },
+  cacheComponents: true,
+  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {

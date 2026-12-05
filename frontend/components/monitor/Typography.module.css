@@ -1,0 +1,12 @@
+/* FigCraft Monitor typography: use the installed SF Pro without serving font files. */
+@font-face {
+  font-family: "Monitor SF Pro";
+  src: local("SF Pro"), local("SFPro-Regular");
+  font-style: normal;
+  font-weight: 100 900;
+}
+
+.typography {
+  font-family: "Monitor SF Pro", "SF Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  font-optical-sizing: auto;
+}

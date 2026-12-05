@@ -46,7 +46,7 @@ return [
     |
     */
 
-    'encrypt' => false,
+    'encrypt' => env('SESSION_ENCRYPT', env('SESSION_DRIVER', 'file') === 'database'),
 
     /*
     |--------------------------------------------------------------------------

@@ -73,6 +73,46 @@ class PortalHomeTest extends TestCase
             ->assertJsonPath('role', 'manager_creative_production');
     }
 
+    public function test_catalog_reads_current_visibility_and_status_without_granting_endpoint_access(): void
+    {
+        $user = $this->completedDoranUser();
+        $this->actingAs($user);
+        $modules = fn () => collect($this->getJson('/api/home')->assertOk()
+            ->assertJsonPath('modules_status', 'available')->json('modules'))->keyBy('code');
+
+        $this->assertSame('/api/messages/conversations', $modules()['messages']['actions'][0]['path']);
+        DB::table('modules')->where('code', 'messages')->update(['status' => 'disabled', 'name' => 'Percakapan']);
+        $disabled = $modules()['messages'];
+        $this->assertSame(['Percakapan', 'disabled', []], [$disabled['name'], $disabled['status'], $disabled['actions']]);
+        $this->getJson('/api/messages/conversations')->assertOk();
+
+        $userRole = DB::table('roles')->where('code', 'user')->value('id');
+        DB::table('role_permissions')->where('role_id', $userRole)
+            ->where('module_id', DB::table('modules')->where('code', 'messages')->value('id'))->delete();
+        $this->assertFalse($modules()->has('messages'));
+
+        DB::table('role_permissions')->insert([
+            'role_id' => $userRole, 'module_id' => DB::table('modules')->where('code', 'admin_dashboard')->value('id'),
+            'action' => 'view', 'scope' => 'navigation',
+        ]);
+        $this->assertFalse($modules()->has('admin_dashboard'));
+        $this->getJson('/api/admin/dashboard')->assertForbidden();
+
+        DB::table('modules')->where('code', 'odcs_request')->update(['status' => 'available', 'route' => '/api/odcs']);
+        $this->assertSame('not_released', $modules()['odcs_request']['status']);
+        $this->assertSame([], $modules()['odcs_request']['actions']);
+    }
+
+    public function test_home_remains_available_if_catalog_cannot_be_read(): void
+    {
+        $user = $this->completedDoranUser();
+        DB::statement('ALTER TABLE role_permissions RENAME TO catalog_fixture_unavailable');
+        $response = $this->actingAs($user)->getJson('/api/home')->assertOk()
+            ->assertJsonPath('modules_status', 'unavailable')->assertJsonPath('modules', [])
+            ->assertJsonPath('summary.unread_notifications', 0);
+        $this->assertContains('logout', $response->json('actions'));
+    }
+
     public function test_home_resume_checks_current_object_access_and_never_accepts_redirect_urls(): void
     {
         $reporter = User::factory()->create();
@@ -199,6 +239,20 @@ class PortalHomeTest extends TestCase
         $this->actingAs($admin)->withSession(['auth_provider' => 'local'])->getJson($path)->assertOk()
             ->assertJsonPath('total', 1)->assertJsonPath('data.0.channel', 'conversation')
             ->assertJsonPath('data.0.failed_signals', 2)->assertJsonMissingPath('data.0.message_id');
+    }
+
+    private function completedDoranUser(): User
+    {
+        $user = User::factory()->create();
+        DB::table('auth_identities')->insert([
+            'user_id' => $user->id, 'provider' => 'doran', 'provider_subject' => 'catalog-fixture', 'username' => 'catalog-fixture',
+        ]);
+        DB::table('onboarding_states')->insert([
+            'user_id' => $user->id, 'status' => 'completed', 'submitted_at' => now(), 'completed_at' => now(),
+        ]);
+        $this->assignRole($user, 'user');
+
+        return $user;
     }
 
     private function assignRole(User $user, string $code): void

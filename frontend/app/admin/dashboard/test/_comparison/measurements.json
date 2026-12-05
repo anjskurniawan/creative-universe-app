@@ -1,0 +1,29 @@
+{
+  "react": {
+    "median_mcp_ms": 9.36,
+    "samples_ms": [
+      6.28,
+      9.36,
+      9.59
+    ],
+    "source_payload_bytes": 3481
+  },
+  "tailwind": {
+    "median_mcp_ms": 8.44,
+    "samples_ms": [
+      3.6,
+      8.44,
+      8.93
+    ],
+    "source_payload_bytes": 3121
+  },
+  "geometry": {
+    "median_mcp_ms": 20.38,
+    "samples_ms": [
+      19.45,
+      21.03,
+      20.38
+    ],
+    "source_payload_bytes": 443
+  }
+}

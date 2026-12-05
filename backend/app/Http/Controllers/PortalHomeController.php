@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Auth\LocalSessionController;
+use App\Services\PortalModuleCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -10,7 +11,7 @@ use Illuminate\Validation\Rule;
 
 class PortalHomeController extends Controller
 {
-    public function __invoke(Request $request, LocalSessionController $sessions): JsonResponse
+    public function __invoke(Request $request, LocalSessionController $sessions, PortalModuleCatalog $catalog): JsonResponse
     {
         $session = $sessions->show($request);
         if (! $session->isSuccessful()) {
@@ -54,6 +55,7 @@ class PortalHomeController extends Controller
         }
 
         array_push($actions, 'logout_all', 'logout');
+        $modules = $catalog->forHome($status, $role, $account['permissions'] ?? [], $actions);
 
         return response()->json([
             'name' => $account['name'],
@@ -66,54 +68,14 @@ class PortalHomeController extends Controller
                 $role === null => 'portal',
                 default => 'creative',
             },
-            'modules' => $this->modules($actions, $status === 'completed' ? $role : null, $account['permissions'] ?? []),
+            'modules' => $modules['items'],
+            'modules_status' => $modules['status'],
             'resume' => isset($target['target_type'], $target['target_id'])
                 ? $this->resolveTarget((int) $userId, $status, $actions, $target['target_type'], (int) $target['target_id'])
                 : null,
             'actions' => $actions,
             'summary' => $summary,
         ])->header('Cache-Control', 'private, no-store');
-    }
-
-    private function modules(array $actions, ?string $role, array $permissions): array
-    {
-        $modules = [];
-        $entries = [
-            'account_settings' => ['Akun', 'GET', '/api/auth/account'],
-            'messages' => ['Messages', 'GET', '/api/messages/conversations'],
-            'notifications' => ['Pusat Notifikasi', 'GET', '/api/notifications'],
-            'help_and_support' => ['Help and Support', 'GET', '/api/support/tickets'],
-            'creative_approvals' => ['Persetujuan Creative', 'GET', '/api/auth/creative-approvals'],
-            'admin_dashboard' => ['Dashboard Admin', 'GET', '/api/admin/dashboard'],
-            'leadership_dashboard' => ['Dashboard Pimpinan', 'GET', '/api/creative-leadership/dashboard'],
-        ];
-        foreach ($entries as $code => [$name, $method, $path]) {
-            if (in_array($code, $actions, true)) {
-                $modules[] = [
-                    'code' => $code, 'name' => $name, 'kind' => 'main', 'status' => 'available',
-                    'actions' => [['code' => 'open', 'method' => $method, 'path' => $path]],
-                ];
-            }
-        }
-
-        $team = ['admin', 'manager_creative_production', 'spv_creative_designer'];
-        $design = [...$team, 'creative_designer'];
-        $production = ['admin', 'manager_creative_production', 'creative_video', 'content_creator', 'creative_video_analyst'];
-        $pending = [
-            'odcs_request' => ['ODCS Request', in_array($role, ['user', ...$design, ...$production], true)],
-            'odcs_design' => ['ODCS Design', in_array($role, $design, true)],
-            'odcs_video_photo' => ['ODCS Produksi Video dan Foto', in_array($role, $production, true)],
-            'creative_space_assessment' => ['Creative Space Assessment', in_array($role, $team, true)
-                || ($role === 'user' && in_array('assessment.hrd', $permissions, true))],
-            'form_builder' => ['Form Builder', in_array($role, $team, true)],
-        ];
-        foreach ($pending as $code => [$name, $visible]) {
-            if ($visible) {
-                $modules[] = ['code' => $code, 'name' => $name, 'kind' => 'sub', 'status' => 'not_released', 'actions' => []];
-            }
-        }
-
-        return $modules;
     }
 
     private function resolveTarget(int $actor, string $status, array $actions, string $type, int $id): array

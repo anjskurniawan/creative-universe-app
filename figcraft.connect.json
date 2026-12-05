@@ -1,0 +1,1143 @@
+{
+  "links": [
+    {
+      "component": "Sidebar",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "Sidebar",
+      "notes": "Pass product navigation, brand and gateway data from the consuming layout. Set appearance separately.",
+      "source": "frontend/components/monitor/sidebar/Sidebar.tsx",
+      "template": "<Sidebar state={State} {...sidebarProps} />"
+    },
+    {
+      "component": "SidebarAgentsAccentIcon",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarAgentsAccentIcon",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarAgentsAccentIcon />"
+    },
+    {
+      "component": "SidebarAgentsIcon",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarAgentsIcon",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarAgentsIcon />"
+    },
+    {
+      "component": "SidebarBrand",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarBrand",
+      "source": "frontend/components/monitor/sidebar/SidebarControls.tsx",
+      "template": "<SidebarBrand state={State} title={title} subtitle={subtitle} />"
+    },
+    {
+      "component": "SidebarBrandMark",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarBrandMark",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarBrandMark />"
+    },
+    {
+      "component": "SidebarEnvironmentIcon",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarEnvironmentIcon",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarEnvironmentIcon />"
+    },
+    {
+      "component": "SidebarEnvironmentLabel",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarEnvironmentLabel",
+      "source": "frontend/components/monitor/sidebar/SidebarControls.tsx",
+      "template": "<SidebarEnvironmentLabel state={State}>{Label}</SidebarEnvironmentLabel>"
+    },
+    {
+      "component": "SidebarExpandButton",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarExpandButton",
+      "source": "frontend/components/monitor/sidebar/SidebarControls.tsx",
+      "template": "<SidebarExpandButton state={State} focusVisible={Focus visible} onClick={onExpand} />"
+    },
+    {
+      "component": "SidebarFocusRing",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarFocusRing",
+      "notes": "For a standalone focused specimen. Controls also show this ring on keyboard focus.",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarFocusRing visible />"
+    },
+    {
+      "component": "SidebarGatewayConnectingIcon",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarGatewayConnectingIcon",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarGatewayConnectingIcon />"
+    },
+    {
+      "component": "SidebarGatewayOfflineIcon",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarGatewayOfflineIcon",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarGatewayOfflineIcon />"
+    },
+    {
+      "component": "SidebarGatewayOnlineIcon",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarGatewayOnlineIcon",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarGatewayOnlineIcon />"
+    },
+    {
+      "component": "SidebarGatewayStatus",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarGatewayStatus",
+      "source": "frontend/components/monitor/sidebar/SidebarControls.tsx",
+      "template": "<SidebarGatewayStatus state={State} />"
+    },
+    {
+      "component": "SidebarKanbanIcon",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarKanbanIcon",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarKanbanIcon />"
+    },
+    {
+      "component": "SidebarListItem",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarListItem",
+      "notes": "Pass the React icon matching the design Symbol, the actual unread count, and href or onSelect from the caller.",
+      "source": "frontend/components/monitor/sidebar/SidebarControls.tsx",
+      "template": "<SidebarListItem state={State} label={Label} icon={icon} unread={Unread} focusVisible={Focus visible} />"
+    },
+    {
+      "component": "SidebarMonitorIcon",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarMonitorIcon",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarMonitorIcon />"
+    },
+    {
+      "component": "SidebarNotificationCount",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarNotificationCount",
+      "notes": "The FigCraft Count is text; pass the real numeric count.",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarNotificationCount count={notificationCount} />"
+    },
+    {
+      "component": "SidebarOverviewAccentIcon",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarOverviewAccentIcon",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarOverviewAccentIcon />"
+    },
+    {
+      "component": "SidebarOverviewIcon",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarOverviewIcon",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarOverviewIcon />"
+    },
+    {
+      "component": "SidebarProjectIcon",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarProjectIcon",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarProjectIcon />"
+    },
+    {
+      "component": "SidebarRailGatewayStatus",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarRailGatewayStatus",
+      "source": "frontend/components/monitor/sidebar/SidebarControls.tsx",
+      "template": "<SidebarRailGatewayStatus state={State} />"
+    },
+    {
+      "component": "SidebarRailItem",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarRailItem",
+      "notes": "Pass the accessible destination label, React icon and actual unread count from the caller.",
+      "source": "frontend/components/monitor/sidebar/SidebarControls.tsx",
+      "template": "<SidebarRailItem state={State} label={label} icon={icon} unread={Unread} focusVisible={Focus visible} />"
+    },
+    {
+      "component": "SidebarSectionHeader",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarSectionHeader",
+      "source": "frontend/components/monitor/sidebar/SidebarControls.tsx",
+      "template": "<SidebarSectionHeader state={State}>{Label}</SidebarSectionHeader>"
+    },
+    {
+      "component": "SidebarSettingsAccentIcon",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarSettingsAccentIcon",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarSettingsAccentIcon />"
+    },
+    {
+      "component": "SidebarSettingsIcon",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarSettingsIcon",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarSettingsIcon />"
+    },
+    {
+      "component": "SidebarTaskHistoryAccentIcon",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarTaskHistoryAccentIcon",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarTaskHistoryAccentIcon />"
+    },
+    {
+      "component": "SidebarTaskHistoryIcon",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarTaskHistoryIcon",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarTaskHistoryIcon />"
+    },
+    {
+      "component": "SidebarToggleIcon",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarToggleIcon",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarToggleIcon />"
+    },
+    {
+      "component": "SidebarToggleMutedIcon",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarToggleMutedIcon",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarToggleMutedIcon />"
+    },
+    {
+      "component": "SidebarTooltip",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarTooltip",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarTooltip>{label}</SidebarTooltip>"
+    },
+    {
+      "component": "SidebarUnreadDot",
+      "importPath": "@/components/monitor/sidebar",
+      "language": "react",
+      "name": "SidebarUnreadDot",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "template": "<SidebarUnreadDot />"
+    },
+    {
+      "component": "TopBarBreadcrumbs",
+      "importPath": "@/components/monitor/Toolbar",
+      "language": "react",
+      "name": "TopBarBreadcrumbs",
+      "source": "frontend/components/monitor/Toolbar.tsx",
+      "template": "<TopBarBreadcrumbs parentLabel={Parent} currentLabel={Label} />"
+    },
+    {
+      "component": "TopBarRefreshButton",
+      "importPath": "@/components/monitor/Toolbar",
+      "language": "react",
+      "name": "TopBarRefreshButton",
+      "source": "frontend/components/monitor/Toolbar.tsx",
+      "template": "<TopBarRefreshButton state={State} focusVisible={Focus visible} onClick={onRefresh} />"
+    },
+    {
+      "component": "TopBar",
+      "importPath": "@/components/monitor/Toolbar",
+      "language": "react",
+      "name": "Toolbar",
+      "source": "frontend/components/monitor/Toolbar.tsx",
+      "template": "<Toolbar parentLabel={parentLabel} currentLabel={currentLabel} info={info} onRefresh={onRefresh} />"
+    },
+    {
+      "component": "TopBarConnectionStatus",
+      "importPath": "@/components/monitor/Toolbar",
+      "language": "react",
+      "name": "TopBarConnectionStatus",
+      "source": "frontend/components/monitor/Toolbar.tsx",
+      "template": "<TopBarConnectionStatus state={State} label={Label} />"
+    },
+    {
+      "component": "TopBarInfoButton",
+      "importPath": "@/components/monitor/Toolbar",
+      "language": "react",
+      "name": "TopBarInfoButton",
+      "source": "frontend/components/monitor/Toolbar.tsx",
+      "template": "<TopBarInfoButton state={State} label={Label} focusVisible={Focus visible} onClick={onInfo} />"
+    },
+    {
+      "component": "PageHeaderTitle",
+      "language": "react",
+      "importPath": "@/components/monitor/header/PageHeaderTitle",
+      "name": "PageHeaderTitle",
+      "template": "<PageHeaderTitle title={Title} />",
+      "source": "frontend/components/monitor/header/PageHeaderTitle.tsx"
+    },
+    {
+      "component": "PageHeaderDescription",
+      "language": "react",
+      "importPath": "@/components/monitor/header/PageHeaderDescription",
+      "name": "PageHeaderDescription",
+      "template": "<PageHeaderDescription subtitle={Subtitle} />",
+      "source": "frontend/components/monitor/header/PageHeaderDescription.tsx"
+    },
+    {
+      "component": "PageHeader",
+      "language": "react",
+      "importPath": "@/components/monitor/header/PageHeader",
+      "name": "PageHeader",
+      "template": "<PageHeader title={title} subtitle={subtitle} showSubtitle={Show Subtitle} />",
+      "source": "frontend/components/monitor/header/PageHeader.tsx",
+      "notes": "Pass the page title and optional subtitle from the caller. Show Subtitle is supplied by the placed assembly. Appearance is independent of subtitle visibility."
+    },
+    {
+      "component": "MetricLabel",
+      "name": "MetricLabel",
+      "language": "react",
+      "importPath": "@/components/monitor/MetricLabel",
+      "source": "frontend/components/monitor/MetricLabel.tsx",
+      "template": "<MetricLabel label={Label} />"
+    },
+    {
+      "component": "MetricValue",
+      "name": "MetricValue",
+      "language": "react",
+      "importPath": "@/components/monitor/MetricValue",
+      "source": "frontend/components/monitor/MetricValue.tsx",
+      "template": "<MetricValue value={Value} />"
+    },
+    {
+      "component": "MetricCardSurface",
+      "name": "MetricCardSurface",
+      "language": "react",
+      "importPath": "@/components/monitor/MetricCardSurface",
+      "source": "frontend/components/monitor/MetricCardSurface.tsx",
+      "template": "<MetricCardSurface />"
+    },
+    {
+      "component": "MetricCard",
+      "name": "MetricCard",
+      "language": "react",
+      "importPath": "@/components/monitor/MetricCard",
+      "source": "frontend/components/monitor/MetricCard.tsx",
+      "template": "<MetricCard label={label} value={value} />",
+      "notes": "Pass label and value from the caller. The design stores these as nested overrides, not assembly properties. Place inside a description list."
+    },
+    {
+      "component": "AgentInitialBadge",
+      "name": "AgentInitialBadge",
+      "language": "react",
+      "importPath": "@/components/monitor/overview/AgentInitialBadge",
+      "source": "frontend/components/monitor/overview/AgentInitialBadge.tsx",
+      "template": "<AgentInitialBadge initial={Initial} />"
+    },
+    {
+      "component": "AgentStatusIndicator",
+      "name": "AgentStatusIndicator",
+      "language": "react",
+      "importPath": "@/components/monitor/overview/AgentStatusIndicator",
+      "source": "frontend/components/monitor/overview/AgentStatusIndicator.tsx",
+      "template": "<AgentStatusIndicator status={Status} tone={tone} />",
+      "notes": "Pass tone separately from the label; FigCraft applies tone as a fill override."
+    },
+    {
+      "component": "AgentIdentityCell",
+      "name": "AgentIdentityCell",
+      "language": "react",
+      "importPath": "@/components/monitor/overview/AgentIdentityCell",
+      "source": "frontend/components/monitor/overview/AgentIdentityCell.tsx",
+      "template": "<AgentIdentityCell name={AgentName} />"
+    },
+    {
+      "component": "AgentColumnHeaderCell",
+      "name": "AgentColumnHeaderCell",
+      "language": "react",
+      "importPath": "@/components/monitor/overview/AgentColumnHeaderCell",
+      "source": "frontend/components/monitor/overview/AgentColumnHeaderCell.tsx",
+      "template": "<AgentColumnHeaderCell label={Label} />"
+    },
+    {
+      "component": "AgentColumnHeader",
+      "name": "AgentColumnHeader",
+      "language": "react",
+      "importPath": "@/components/monitor/overview/AgentColumnHeader",
+      "source": "frontend/components/monitor/overview/AgentColumnHeader.tsx",
+      "template": "<AgentColumnHeader />"
+    },
+    {
+      "component": "AgentTableRow",
+      "name": "AgentTableRow",
+      "language": "react",
+      "importPath": "@/components/monitor/overview/AgentTableRow",
+      "source": "frontend/components/monitor/overview/AgentTableRow.tsx",
+      "template": "<AgentTableRow name={name} role={Role} connection={connection} activity={activity} closed={Closed} />",
+      "notes": "The caller supplies name, connection and activity; these are nested instance overrides."
+    },
+    {
+      "component": "AgentTable",
+      "name": "AgentTable",
+      "language": "react",
+      "importPath": "@/components/monitor/overview/AgentTable",
+      "source": "frontend/components/monitor/overview/AgentTable.tsx",
+      "template": "<AgentTable agents={agents} label={label} />",
+      "notes": "Pass rows and the accessible table label from the caller."
+    },
+    {
+      "component": "AgentSectionHeading",
+      "name": "AgentSectionHeading",
+      "language": "react",
+      "importPath": "@/components/monitor/overview/AgentSectionHeading",
+      "source": "frontend/components/monitor/overview/AgentSectionHeading.tsx",
+      "template": "<AgentSectionHeading title={Title} teamCount={Team count} />"
+    },
+    {
+      "component": "AgentSection",
+      "name": "AgentSection",
+      "language": "react",
+      "importPath": "@/components/monitor/overview/AgentSection",
+      "source": "frontend/components/monitor/overview/AgentSection.tsx",
+      "template": "<AgentSection title={title} teamCount={teamCount} agents={agents} />",
+      "notes": "Title, team count and rows come from the caller; appearance is supplied separately."
+    },
+    {
+      "component": "TaskCompletionIcon",
+      "language": "react",
+      "name": "TaskCompletionIcon",
+      "importPath": "@/components/monitor/recent-tasks/TaskCompletionIcon",
+      "source": "frontend/components/monitor/recent-tasks/TaskCompletionIcon.tsx",
+      "template": "<TaskCompletionIcon />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "TaskRow",
+      "language": "react",
+      "name": "TaskRow",
+      "importPath": "@/components/monitor/recent-tasks/TaskRow",
+      "source": "frontend/components/monitor/recent-tasks/TaskRow.tsx",
+      "template": "<TaskRow id={id} name={Task} agent={Agent} status={Status} time={Time} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "TaskList",
+      "language": "react",
+      "name": "TaskList",
+      "importPath": "@/components/monitor/recent-tasks/TaskList",
+      "source": "frontend/components/monitor/recent-tasks/TaskList.tsx",
+      "template": "<TaskList tasks={tasks} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "HistoryLink",
+      "language": "react",
+      "name": "HistoryLink",
+      "importPath": "@/components/monitor/recent-tasks/HistoryLink",
+      "source": "frontend/components/monitor/recent-tasks/HistoryLink.tsx",
+      "template": "<HistoryLink href={href} label={Label} state={State} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "TaskSectionHeading",
+      "language": "react",
+      "name": "TaskSectionHeading",
+      "importPath": "@/components/monitor/recent-tasks/TaskSectionHeading",
+      "source": "frontend/components/monitor/recent-tasks/TaskSectionHeading.tsx",
+      "template": "<TaskSectionHeading title={Title} historyHref={historyHref} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "RecentTasksSection",
+      "language": "react",
+      "name": "RecentTasksSection",
+      "importPath": "@/components/monitor/recent-tasks/RecentTasksSection",
+      "source": "frontend/components/monitor/recent-tasks/RecentTasksSection.tsx",
+      "template": "<RecentTasksSection tasks={tasks} historyHref={historyHref} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "TaskHistoryColumnHeader",
+      "language": "react",
+      "name": "TaskHistoryColumnHeader",
+      "importPath": "@/components/monitor/task-history/TaskHistoryColumnHeader",
+      "source": "frontend/components/monitor/task-history/TaskHistoryColumnHeader.tsx",
+      "template": "<TaskHistoryColumnHeader />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "TaskHistoryRow",
+      "language": "react",
+      "name": "TaskHistoryRow",
+      "importPath": "@/components/monitor/task-history/TaskHistoryRow",
+      "source": "frontend/components/monitor/task-history/TaskHistoryRow.tsx",
+      "template": "<TaskHistoryRow id={Task ID} name={Task name} agent={Assigned agent} timestamp={Timestamp} duration={Duration} status={status} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "TaskHistoryList",
+      "language": "react",
+      "name": "TaskHistoryList",
+      "importPath": "@/components/monitor/task-history/TaskHistoryList",
+      "source": "frontend/components/monitor/task-history/TaskHistoryList.tsx",
+      "template": "<TaskHistoryList tasks={tasks} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "TaskHistoryPagination",
+      "language": "react",
+      "name": "TaskHistoryPagination",
+      "importPath": "@/components/monitor/task-history/TaskHistoryPagination",
+      "source": "frontend/components/monitor/task-history/TaskHistoryPagination.tsx",
+      "template": "<TaskHistoryPagination {...paginationProps} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "TaskHistoryResults",
+      "language": "react",
+      "name": "TaskHistoryResults",
+      "importPath": "@/components/monitor/task-history/TaskHistoryResults",
+      "source": "frontend/components/monitor/task-history/TaskHistoryResults.tsx",
+      "template": "<TaskHistoryResults tasks={tasks} title={Title} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "TaskHistoryControls",
+      "language": "react",
+      "name": "TaskHistoryControls",
+      "importPath": "@/components/monitor/task-history/TaskHistoryControls",
+      "source": "frontend/components/monitor/task-history/TaskHistoryControls.tsx",
+      "template": "<TaskHistoryControls {...controlsProps} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "AgentRosterColumnHeader",
+      "language": "react",
+      "name": "AgentRosterColumnHeader",
+      "importPath": "@/components/monitor/agents-roster/AgentRosterColumnHeader",
+      "source": "frontend/components/monitor/agents-roster/AgentRosterColumnHeader.tsx",
+      "template": "<AgentRosterColumnHeader />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "AgentRosterRow",
+      "language": "react",
+      "name": "AgentRosterRow",
+      "importPath": "@/components/monitor/agents-roster/AgentRosterRow",
+      "source": "frontend/components/monitor/agents-roster/AgentRosterRow.tsx",
+      "template": "<AgentRosterRow agent={agent} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "AgentGroupCard",
+      "language": "react",
+      "name": "AgentGroupCard",
+      "importPath": "@/components/monitor/agents-roster/AgentGroupCard",
+      "source": "frontend/components/monitor/agents-roster/AgentGroupCard.tsx",
+      "template": "<AgentGroupCard name={Group name}>{Members}</AgentGroupCard>",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "AgentRosterTable",
+      "language": "react",
+      "name": "AgentRosterTable",
+      "importPath": "@/components/monitor/agents-roster/AgentRosterTable",
+      "source": "frontend/components/monitor/agents-roster/AgentRosterTable.tsx",
+      "template": "<AgentRosterTable agents={agents} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "AgentGroupsSection",
+      "language": "react",
+      "name": "AgentGroupsSection",
+      "importPath": "@/components/monitor/agents-roster/AgentGroupsSection",
+      "source": "frontend/components/monitor/agents-roster/AgentGroupsSection.tsx",
+      "template": "<AgentGroupsSection groups={groups} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "SettingsPreferences",
+      "language": "react",
+      "name": "SettingsPreferences",
+      "importPath": "@/components/monitor/settings/SettingsPreferences",
+      "source": "frontend/components/monitor/settings/SettingsPreferences.tsx",
+      "template": "<SettingsPreferences onReset={onReset} onSave={onSave} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "SettingsGeneral",
+      "language": "react",
+      "name": "SettingsGeneral",
+      "importPath": "@/components/monitor/settings/SettingsGeneral",
+      "source": "frontend/components/monitor/settings/SettingsGeneral.tsx",
+      "template": "<SettingsGeneral value={value} onChange={onChange} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "SettingsAppearance",
+      "language": "react",
+      "name": "SettingsAppearance",
+      "importPath": "@/components/monitor/settings/SettingsAppearance",
+      "source": "frontend/components/monitor/settings/SettingsAppearance.tsx",
+      "template": "<SettingsAppearance value={value} onChange={onChange} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "SettingsMonitoring",
+      "language": "react",
+      "name": "SettingsMonitoring",
+      "importPath": "@/components/monitor/settings/SettingsMonitoring",
+      "source": "frontend/components/monitor/settings/SettingsMonitoring.tsx",
+      "template": "<SettingsMonitoring value={value} onChange={onChange} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "SettingsConnectionInformation",
+      "language": "react",
+      "name": "SettingsConnectionInformation",
+      "importPath": "@/components/monitor/settings/SettingsConnectionInformation",
+      "source": "frontend/components/monitor/settings/SettingsConnectionInformation.tsx",
+      "template": "<SettingsConnectionInformation values={values} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "SettingsAbout",
+      "language": "react",
+      "name": "SettingsAbout",
+      "importPath": "@/components/monitor/settings/SettingsAbout",
+      "source": "frontend/components/monitor/settings/SettingsAbout.tsx",
+      "template": "<SettingsAbout values={values} />",
+      "notes": "Supply runtime data, navigation, and handlers from the consuming page where the design does not expose those values."
+    },
+    {
+      "component": "TaskHistorySearchField",
+      "name": "TaskHistorySearchField",
+      "language": "react",
+      "source": "frontend/components/monitor/task-history/TaskHistorySearchField.tsx",
+      "importPath": "@/components/monitor/task-history/TaskHistorySearchField",
+      "template": "<TaskHistorySearchField value={query} placeholder={placeholder} label={label} onChange={onChange} />",
+      "notes": "Supply query, placeholder, accessible label and onChange from the consuming page. Empty and Filled are derived from value. Imported FigCraft field names with # identifiers are not substituted by the snippet generator."
+    },
+    {
+      "component": "AgentSearchField",
+      "name": "AgentSearchField",
+      "language": "react",
+      "source": "frontend/components/monitor/AgentSearchField.tsx",
+      "importPath": "@/components/monitor/AgentSearchField",
+      "template": "<AgentSearchField query={query} onChange={onChange} appearance={appearance} />",
+      "notes": "Empty and Filled derive from query. Focus is interactive; state can preview Idle, Focused or Disabled."
+    },
+    {
+      "component": "_AgentSearchFieldMagnifier",
+      "name": "AgentSearchFieldMagnifier",
+      "language": "react",
+      "source": "frontend/components/monitor/AgentSearchField.tsx",
+      "importPath": "@/components/monitor/AgentSearchField",
+      "template": "<AgentSearchFieldMagnifier appearance={appearance} />",
+      "notes": "Supply runtime props from the consuming page."
+    },
+    {
+      "component": "_AgentSearchFieldClear",
+      "name": "AgentSearchFieldClear",
+      "language": "react",
+      "source": "frontend/components/monitor/AgentSearchField.tsx",
+      "importPath": "@/components/monitor/AgentSearchField",
+      "template": "<AgentSearchFieldClear appearance={appearance} />",
+      "notes": "Supply runtime props from the consuming page."
+    },
+    {
+      "component": "_AgentSearchFieldBackground",
+      "name": "SearchFieldBackground",
+      "language": "react",
+      "source": "frontend/components/monitor/AgentSearchField.tsx",
+      "importPath": "@/components/monitor/AgentSearchField",
+      "template": "<SearchFieldBackground state=\"Idle\" dark={dark} />",
+      "notes": "Decorative surface shared with the field. Use overlay only inside its positioned parent."
+    },
+    {
+      "component": "_AgentSearchFieldDisabledBackground",
+      "name": "SearchFieldBackground",
+      "language": "react",
+      "source": "frontend/components/monitor/AgentSearchField.tsx",
+      "importPath": "@/components/monitor/AgentSearchField",
+      "template": "<SearchFieldBackground state=\"Disabled\" dark={dark} />",
+      "notes": "Decorative surface shared with the field. Use overlay only inside its positioned parent."
+    },
+    {
+      "component": "_AgentSearchFieldFocusedBackground",
+      "name": "SearchFieldBackground",
+      "language": "react",
+      "source": "frontend/components/monitor/AgentSearchField.tsx",
+      "importPath": "@/components/monitor/AgentSearchField",
+      "template": "<SearchFieldBackground state=\"Focused\" dark={dark} />",
+      "notes": "Decorative surface shared with the field. Use overlay only inside its positioned parent."
+    },
+    {
+      "component": "AgentFilterPopUp",
+      "name": "AgentFilterPopUp",
+      "language": "react",
+      "source": "frontend/components/monitor/AgentFilterPopUp.tsx",
+      "importPath": "@/components/monitor/AgentFilterPopUp",
+      "template": "<AgentFilterPopUp label={label} allLabel={allLabel} options={options} value={value} onChange={onChange} appearance={appearance} />",
+      "notes": "Runtime menu opens interactively. Optional Clicked and Disabled preview states."
+    },
+    {
+      "component": "_AgentFilterPopUpBackground",
+      "name": "FilterTriggerBackground",
+      "language": "react",
+      "source": "frontend/components/monitor/AgentFilterPopUp.tsx",
+      "importPath": "@/components/monitor/AgentFilterPopUp",
+      "template": "<FilterTriggerBackground state=\"Idle\" dark={dark} />",
+      "notes": "Decorative trigger surface shared with the filter. Use overlay only inside its positioned parent."
+    },
+    {
+      "component": "_AgentFilterPopUpClickedBackground",
+      "name": "FilterTriggerBackground",
+      "language": "react",
+      "source": "frontend/components/monitor/AgentFilterPopUp.tsx",
+      "importPath": "@/components/monitor/AgentFilterPopUp",
+      "template": "<FilterTriggerBackground state=\"Clicked\" dark={dark} />",
+      "notes": "Decorative trigger surface shared with the filter. Use overlay only inside its positioned parent."
+    },
+    {
+      "component": "AgentFilterToolbar",
+      "name": "AgentFilterToolbar",
+      "language": "react",
+      "source": "frontend/components/monitor/agents-roster/AgentFilterToolbar.tsx",
+      "importPath": "@/components/monitor/agents-roster/AgentFilterToolbar",
+      "template": "<AgentFilterToolbar search={searchProps} role={roleProps} connection={connectionProps} activity={activityProps} appearance={appearance} />",
+      "notes": "Supply runtime props from the consuming page."
+    },
+    {
+      "component": "AgentRosterHeader",
+      "name": "AgentRosterHeader",
+      "language": "react",
+      "source": "frontend/components/monitor/agents-roster/AgentRosterHeader.tsx",
+      "importPath": "@/components/monitor/agents-roster/AgentRosterHeader",
+      "template": "<AgentRosterHeader title={title} countText={countText} toolbar={toolbar} appearance={appearance} />",
+      "notes": "Supply runtime props from the consuming page."
+    },
+    {
+      "component": "Agents · AgentInitialBadge",
+      "name": "AgentInitialBadge",
+      "language": "react",
+      "source": "frontend/components/monitor/agents-roster/AgentInitialBadge.tsx",
+      "importPath": "@/components/monitor/agents-roster/AgentInitialBadge",
+      "template": "<AgentInitialBadge initial={initial} appearance={appearance} />",
+      "notes": "Agents roster implementation. The Overview component is a separate FigCraft master."
+    },
+    {
+      "component": "Agents · AgentStatusIndicator",
+      "name": "AgentStatusIndicator",
+      "language": "react",
+      "source": "frontend/components/monitor/agents-roster/AgentStatusIndicator.tsx",
+      "importPath": "@/components/monitor/agents-roster/AgentStatusIndicator",
+      "template": "<AgentStatusIndicator value={status} appearance={appearance} />",
+      "notes": "Agents roster implementation. The Overview component is a separate FigCraft master."
+    },
+    {
+      "component": "SettingsPrimaryAction",
+      "name": "SettingsPrimaryAction",
+      "language": "react",
+      "source": "frontend/components/monitor/settings/SettingsActions.tsx",
+      "importPath": "@/components/monitor/settings/SettingsActions",
+      "template": "<SettingsPrimaryAction label={label} state=\"Idle\" onClick={onClick} />",
+      "notes": "Supply runtime props from the consuming page."
+    },
+    {
+      "component": "SettingsPrimaryActionStates",
+      "name": "SettingsPrimaryAction",
+      "language": "react",
+      "source": "frontend/components/monitor/settings/SettingsActions.tsx",
+      "importPath": "@/components/monitor/settings/SettingsActions",
+      "template": "<SettingsPrimaryAction label={label} state={previewState} onClick={onClick} />",
+      "notes": "Pass Disabled or Clicked to match the specimen. The set resolves State to its default for variant masters, so the preview state is explicit. Runtime disabled and pressed states follow native button behavior."
+    },
+    {
+      "component": "SettingsSecondaryAction",
+      "name": "SettingsSecondaryAction",
+      "language": "react",
+      "source": "frontend/components/monitor/settings/SettingsActions.tsx",
+      "importPath": "@/components/monitor/settings/SettingsActions",
+      "template": "<SettingsSecondaryAction label={label} state=\"Idle\" onClick={onClick} />",
+      "notes": "Supply runtime props from the consuming page."
+    },
+    {
+      "component": "SettingsSecondaryActionStates",
+      "name": "SettingsSecondaryAction",
+      "language": "react",
+      "source": "frontend/components/monitor/settings/SettingsActions.tsx",
+      "importPath": "@/components/monitor/settings/SettingsActions",
+      "template": "<SettingsSecondaryAction label={label} state={previewState} onClick={onClick} />",
+      "notes": "Pass Disabled or Clicked to match the specimen. The set resolves State to its default for variant masters, so the preview state is explicit. Runtime disabled and pressed states follow native button behavior."
+    },
+    {
+      "component": "SettingsPrimaryActionBackground",
+      "name": "SettingsActionBackground",
+      "language": "react",
+      "source": "frontend/components/monitor/settings/SettingsActions.tsx",
+      "importPath": "@/components/monitor/settings/SettingsActions",
+      "template": "<SettingsActionBackground tone=\"Primary\" state=\"Idle\" />",
+      "notes": "Decorative 20×20 master; override className to stretch inside a button."
+    },
+    {
+      "component": "SettingsSecondaryActionBackground",
+      "name": "SettingsActionBackground",
+      "language": "react",
+      "source": "frontend/components/monitor/settings/SettingsActions.tsx",
+      "importPath": "@/components/monitor/settings/SettingsActions",
+      "template": "<SettingsActionBackground tone=\"Secondary\" state=\"Idle\" />",
+      "notes": "Decorative 20×20 master; override className to stretch inside a button."
+    },
+    {
+      "component": "PrimaryClickedBackground",
+      "name": "SettingsActionBackground",
+      "language": "react",
+      "source": "frontend/components/monitor/settings/SettingsActions.tsx",
+      "importPath": "@/components/monitor/settings/SettingsActions",
+      "template": "<SettingsActionBackground tone=\"Primary\" state=\"Clicked\" />",
+      "notes": "Decorative 20×20 master; override className to stretch inside a button."
+    },
+    {
+      "component": "PrimaryDisabledBackground",
+      "name": "SettingsActionBackground",
+      "language": "react",
+      "source": "frontend/components/monitor/settings/SettingsActions.tsx",
+      "importPath": "@/components/monitor/settings/SettingsActions",
+      "template": "<SettingsActionBackground tone=\"Primary\" state=\"Disabled\" />",
+      "notes": "Decorative 20×20 master; override className to stretch inside a button."
+    },
+    {
+      "component": "SecondaryClickedBackground",
+      "name": "SettingsActionBackground",
+      "language": "react",
+      "source": "frontend/components/monitor/settings/SettingsActions.tsx",
+      "importPath": "@/components/monitor/settings/SettingsActions",
+      "template": "<SettingsActionBackground tone=\"Secondary\" state=\"Clicked\" />",
+      "notes": "Decorative 20×20 master; override className to stretch inside a button."
+    },
+    {
+      "component": "SecondaryDisabledBackground",
+      "name": "SettingsActionBackground",
+      "language": "react",
+      "source": "frontend/components/monitor/settings/SettingsActions.tsx",
+      "importPath": "@/components/monitor/settings/SettingsActions",
+      "template": "<SettingsActionBackground tone=\"Secondary\" state=\"Disabled\" />",
+      "notes": "Decorative 20×20 master; override className to stretch inside a button."
+    },
+    {
+      "component": "SettingsNameField",
+      "name": "SettingsNameField",
+      "language": "react",
+      "source": "frontend/components/monitor/settings/SettingsControls.tsx",
+      "importPath": "@/components/monitor/settings/SettingsControls",
+      "template": "<SettingsNameField value={value} onChange={onChange} aria-label=\"Application name\" />",
+      "notes": "Supply runtime props from the consuming page."
+    },
+    {
+      "component": "SettingsAutoRefreshToggle",
+      "name": "SettingsAutoRefreshToggle",
+      "language": "react",
+      "source": "frontend/components/monitor/settings/SettingsControls.tsx",
+      "importPath": "@/components/monitor/settings/SettingsControls",
+      "template": "<SettingsAutoRefreshToggle checked={checked} onChange={onChange} aria-label=\"Auto-refresh\" />",
+      "notes": "Supply runtime props from the consuming page."
+    },
+    {
+      "component": "SettingsGeneralControls",
+      "name": "SettingsGeneralControls",
+      "language": "react",
+      "source": "frontend/components/monitor/settings/SettingsControls.tsx",
+      "importPath": "@/components/monitor/settings/SettingsControls",
+      "template": "<SettingsGeneralControls value={value} onChange={onChange} choices={choices} />",
+      "notes": "Supply runtime props from the consuming page."
+    },
+    {
+      "component": "SettingsAppearanceControls",
+      "name": "SettingsAppearanceControls",
+      "language": "react",
+      "source": "frontend/components/monitor/settings/SettingsControls.tsx",
+      "importPath": "@/components/monitor/settings/SettingsControls",
+      "template": "<SettingsAppearanceControls value={value} onChange={onChange} choices={choices} />",
+      "notes": "Supply runtime props from the consuming page."
+    },
+    {
+      "component": "SettingsMonitoringControls",
+      "name": "SettingsMonitoringControls",
+      "language": "react",
+      "source": "frontend/components/monitor/settings/SettingsControls.tsx",
+      "importPath": "@/components/monitor/settings/SettingsControls",
+      "template": "<SettingsMonitoringControls value={value} onChange={onChange} choices={choices} />",
+      "notes": "Supply runtime props from the consuming page."
+    },
+    {
+      "component": "AgentDrawerCloseButton",
+      "name": "AgentDrawerCloseButton",
+      "language": "react",
+      "source": "frontend/components/monitor/drawers/DrawerCloseButton.tsx",
+      "importPath": "@/components/monitor/drawers",
+      "template": "<AgentDrawerCloseButton onClose={onClose} appearance={appearance} state={previewState} />",
+      "notes": "Optional appearance and previewState (Default or Pressed); normal pointer activation is interactive."
+    },
+    {
+      "component": "AgentDetailItem",
+      "name": "AgentDetailItem",
+      "language": "react",
+      "source": "frontend/components/monitor/drawers/AgentDetailItem.tsx",
+      "importPath": "@/components/monitor/drawers",
+      "template": "<AgentDetailItem label={label} value={value} appearance={appearance} />"
+    },
+    {
+      "component": "AgentDetailDrawer",
+      "name": "AgentDetailDrawer",
+      "language": "react",
+      "source": "frontend/components/monitor/drawers/AgentDetailDrawer.tsx",
+      "importPath": "@/components/monitor/drawers",
+      "template": "<AgentDetailDrawer open={open} onClose={onClose} agent={agent} title={title} appearance={appearance} />"
+    },
+    {
+      "component": "CloseIdle",
+      "name": "TaskDrawerCloseButton",
+      "language": "react",
+      "source": "frontend/components/monitor/drawers/DrawerCloseButton.tsx",
+      "importPath": "@/components/monitor/drawers",
+      "template": "<TaskDrawerCloseButton onClose={onClose} appearance=\"light\" />"
+    },
+    {
+      "component": "CloseIdleDark",
+      "name": "TaskDrawerCloseButton",
+      "language": "react",
+      "source": "frontend/components/monitor/drawers/DrawerCloseButton.tsx",
+      "importPath": "@/components/monitor/drawers",
+      "template": "<TaskDrawerCloseButton onClose={onClose} appearance=\"dark\" />"
+    },
+    {
+      "component": "TaskDetailDrawer",
+      "name": "TaskDetailDrawer",
+      "language": "react",
+      "source": "frontend/components/monitor/drawers/TaskDetailDrawer.tsx",
+      "importPath": "@/components/monitor/drawers",
+      "template": "<TaskDetailDrawer open={open} onClose={onClose} task={task} appearance={appearance} />"
+    },
+    {
+      "component": "SkeletonRow",
+      "name": "SkeletonRow",
+      "language": "react",
+      "source": "frontend/components/monitor/feedback/SkeletonRow.tsx",
+      "importPath": "@/components/monitor/feedback",
+      "template": "<SkeletonRow appearance={appearance} />"
+    },
+    {
+      "component": "ConnectionLostIndicator",
+      "name": "ConnectionLostIndicator",
+      "language": "react",
+      "source": "frontend/components/monitor/feedback/ConnectionLostIndicator.tsx",
+      "importPath": "@/components/monitor/feedback",
+      "template": "<ConnectionLostIndicator appearance={appearance} label={label} />"
+    },
+    {
+      "component": "LoadingSkeleton",
+      "name": "LoadingSkeleton",
+      "language": "react",
+      "source": "frontend/components/monitor/feedback/LoadingSkeleton.tsx",
+      "importPath": "@/components/monitor/feedback",
+      "template": "<LoadingSkeleton appearance={appearance} label={label} rowCount={rowCount} />"
+    },
+    {
+      "component": "LastUpdatedLabel",
+      "name": "LastUpdatedLabel",
+      "language": "react",
+      "source": "frontend/components/monitor/feedback/LastUpdatedLabel.tsx",
+      "importPath": "@/components/monitor/feedback",
+      "template": "<LastUpdatedLabel appearance={appearance} timestamp={timestamp} />"
+    },
+    {
+      "component": "Tooltip",
+      "name": "Tooltip",
+      "language": "react",
+      "source": "frontend/components/monitor/feedback/Tooltip.tsx",
+      "importPath": "@/components/monitor/feedback",
+      "template": "<Tooltip label={label} children={renderTrigger} />",
+      "notes": "renderTrigger is a render function; attach its ID to aria-describedby. Uses the shared dashboard tooltip."
+    },
+    {
+      "component": "SidebarKanbanAccentIcon",
+      "name": "SidebarKanbanAccentIcon",
+      "language": "react",
+      "source": "frontend/components/monitor/sidebar/SidebarPrimitives.tsx",
+      "importPath": "@/components/monitor/sidebar",
+      "template": "<SidebarKanbanAccentIcon />"
+    },
+    {
+      "component": "KanbanLaneCount",
+      "name": "KanbanLaneCount",
+      "language": "react",
+      "source": "frontend/components/monitor/kanban/KanbanLanes.tsx",
+      "importPath": "@/components/monitor/kanban",
+      "template": "<KanbanLaneCount count={count} />"
+    },
+    {
+      "component": "KanbanEmptyLane",
+      "name": "KanbanEmptyLane",
+      "language": "react",
+      "source": "frontend/components/monitor/kanban/KanbanLanes.tsx",
+      "importPath": "@/components/monitor/kanban",
+      "template": "<KanbanEmptyLane message={message} />"
+    },
+    {
+      "component": "KanbanLaneHeader",
+      "name": "KanbanLaneHeader",
+      "language": "react",
+      "source": "frontend/components/monitor/kanban/KanbanLanes.tsx",
+      "importPath": "@/components/monitor/kanban",
+      "template": "<KanbanLaneHeader stage={stage} count={count} />"
+    },
+    {
+      "component": "KanbanLaneQueue",
+      "name": "KanbanLaneQueue",
+      "language": "react",
+      "source": "frontend/components/monitor/kanban/KanbanLanes.tsx",
+      "importPath": "@/components/monitor/kanban",
+      "template": "<KanbanLaneQueue tasks={tasks} />"
+    },
+    {
+      "component": "KanbanLaneRunning",
+      "name": "KanbanLaneRunning",
+      "language": "react",
+      "source": "frontend/components/monitor/kanban/KanbanLanes.tsx",
+      "importPath": "@/components/monitor/kanban",
+      "template": "<KanbanLaneRunning tasks={tasks} />"
+    },
+    {
+      "component": "KanbanLaneReview",
+      "name": "KanbanLaneReview",
+      "language": "react",
+      "source": "frontend/components/monitor/kanban/KanbanLanes.tsx",
+      "importPath": "@/components/monitor/kanban",
+      "template": "<KanbanLaneReview tasks={tasks} />"
+    },
+    {
+      "component": "KanbanLaneBlocked",
+      "name": "KanbanLaneBlocked",
+      "language": "react",
+      "source": "frontend/components/monitor/kanban/KanbanLanes.tsx",
+      "importPath": "@/components/monitor/kanban",
+      "template": "<KanbanLaneBlocked tasks={tasks} />"
+    },
+    {
+      "component": "KanbanLaneDone",
+      "name": "KanbanLaneDone",
+      "language": "react",
+      "source": "frontend/components/monitor/kanban/KanbanLanes.tsx",
+      "importPath": "@/components/monitor/kanban",
+      "template": "<KanbanLaneDone tasks={tasks} />"
+    },
+    {
+      "component": "KanbanLaneContent",
+      "name": "KanbanLaneContent",
+      "language": "react",
+      "source": "frontend/components/monitor/kanban/KanbanLanes.tsx",
+      "importPath": "@/components/monitor/kanban",
+      "template": "<KanbanLaneContent stage={stage} content={laneContent} message={message} />"
+    },
+    {
+      "component": "KanbanCard",
+      "name": "KanbanCard",
+      "language": "react",
+      "source": "frontend/components/monitor/kanban/KanbanCard.tsx",
+      "importPath": "@/components/monitor/kanban",
+      "template": "<KanbanCard title={title} assignee={assignee} meta={meta} state={previewState} focusVisible={focusVisible} />"
+    },
+    {
+      "component": "KanbanBoard",
+      "name": "KanbanBoard",
+      "language": "react",
+      "source": "frontend/components/monitor/kanban/KanbanBoard.tsx",
+      "importPath": "@/components/monitor/kanban",
+      "template": "<KanbanBoard data={data} onTaskOpen={onTaskOpen} />"
+    },
+    {
+      "component": "KanbanLoadingCard",
+      "name": "KanbanLoadingCard",
+      "language": "react",
+      "source": "frontend/components/monitor/kanban/KanbanLoadingCard.tsx",
+      "importPath": "@/components/monitor/kanban",
+      "template": "<KanbanLoadingCard />"
+    },
+    {
+      "component": "KanbanBoardFeedback",
+      "name": "KanbanBoardFeedback",
+      "language": "react",
+      "source": "frontend/components/monitor/kanban/KanbanBoardFeedback.tsx",
+      "importPath": "@/components/monitor/kanban",
+      "template": "<KanbanBoardFeedback state={feedbackState} title={title} detail={detail} />"
+    },
+    {
+      "component": "Editorial Panel",
+      "name": "EditorialPanel",
+      "language": "react",
+      "source": "frontend/components/login/EditorialPanel.tsx",
+      "importPath": "@/components/login",
+      "template": "<EditorialPanel artwork={artwork} alt={alt} edition={edition} credit={credit} />"
+    },
+    {
+      "component": "Brand footer",
+      "name": "BrandFooter",
+      "language": "react",
+      "source": "frontend/components/login/EditorialPanel.tsx",
+      "importPath": "@/components/login",
+      "template": "<BrandFooter edition={edition} credit={credit} />"
+    },
+    {
+      "component": "Logo CREA",
+      "name": "CreaLogo",
+      "language": "react",
+      "source": "frontend/components/login/LoginControls.tsx",
+      "importPath": "@/components/login",
+      "template": "<CreaLogo />"
+    },
+    {
+      "component": "Input Form",
+      "name": "InputForm",
+      "language": "react",
+      "source": "frontend/components/login/InputForm.tsx",
+      "importPath": "@/components/login",
+      "template": "<InputForm kind={inputKind} label={fieldLabel} value={fieldValue} onChange={onChange} />",
+      "notes": "Supply inputKind (Text or Password), fieldLabel, fieldValue and onChange. Runtime visual state derives from focus, error and value."
+    },
+    {
+      "component": "Tombol",
+      "name": "LoginButton",
+      "language": "react",
+      "source": "frontend/components/login/LoginControls.tsx",
+      "importPath": "@/components/login",
+      "template": "<LoginButton label={Label} state={previewState} />"
+    }
+  ],
+  "version": 1
+}

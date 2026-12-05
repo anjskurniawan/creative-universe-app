@@ -105,6 +105,21 @@ class DoranSessionTest extends TestCase
         $this->assertDatabaseCount('users', 0);
     }
 
+    public function test_portal_login_sends_company_username_to_doran_and_starts_onboarding(): void
+    {
+        $this->configureDoran();
+        Http::fake(['https://doran.example.test/*' => Http::response([
+            'status' => true,
+            'username' => 'karyawan.uji',
+            'data' => ['employee_id' => 'E-42'],
+        ])]);
+
+        $this->postJson('/api/auth/login', ['username' => 'karyawan.uji', 'password' => 'fixture-password'])
+            ->assertOk()->assertJsonPath('username', 'karyawan.uji')->assertJsonPath('onboarding_status', 'incomplete');
+        $this->getJson('/api/auth/onboarding')->assertOk()->assertJsonPath('prefill.username', 'karyawan.uji');
+        Http::assertSentCount(1);
+    }
+
     private function configureDoran(): void
     {
         config([

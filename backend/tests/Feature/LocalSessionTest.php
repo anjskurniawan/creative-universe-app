@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class LocalSessionTest extends TestCase
@@ -110,6 +111,28 @@ class LocalSessionTest extends TestCase
             ->getJson('/api/auth/me')->assertUnauthorized();
         $this->postJson('/api/auth/local/login', $credentials)->assertOk();
         $this->getJson('/api/auth/me')->assertOk()->assertJsonPath('id', $target);
+    }
+
+    public function test_portal_login_keeps_local_identity_and_shares_existing_attempt_limit(): void
+    {
+        $id = $this->createLocalIdentity();
+        Http::fake();
+
+        $this->postJson('/api/auth/login', ['username' => ' ADMIN.UJI ', 'password' => 'uJi678'])
+            ->assertOk()->assertJsonPath('id', $id);
+        $this->getJson('/api/auth/me')->assertOk()->assertJsonPath('role', 'admin');
+        $this->postJson('/api/auth/logout')->assertNoContent();
+
+        DB::table('users')->where('id', $id)->update(['access_status' => 'suspended']);
+        $credentials = ['username' => 'admin.uji', 'password' => 'keliru'];
+
+        $this->postJson('/api/auth/login', $credentials)->assertUnauthorized();
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            $this->postJson('/api/auth/local/login', $credentials)->assertUnauthorized();
+        }
+        $this->postJson('/api/auth/login', $credentials)->assertTooManyRequests();
+        $this->assertGuest();
+        Http::assertNothingSent();
     }
 
     private function createLocalIdentity(string $username = 'admin.uji'): int

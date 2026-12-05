@@ -1,0 +1,7 @@
+.header { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.title, .description { margin: 0; min-width: 0; font-weight: 500; letter-spacing: 0; overflow-wrap: anywhere; }
+.title { color: #000000d9; font-size: 13px; line-height: 16px; }
+/* Match FigCraft's subtitle metrics without clipping narrow layouts. */
+p.description { color: #00000080; font-size: 11px; line-height: 14px; font-optical-sizing: none; letter-spacing: -0.05px; }
+.dark .title, .title.dark { color: #ffffffd9; }
+.dark .description, .description.dark { color: #ffffff8c; }

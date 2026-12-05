@@ -10,6 +10,12 @@ php artisan test
 
 Masukkan nama, username, kata sandi minimal 6 karakter, dan konfirmasinya. Prompt kata sandi memakai input tersembunyi. Akun lokal tidak memerlukan email. Username dan hash kata sandi disimpan di auth_identities. Role Admin ditetapkan dalam transaksi yang sama. Tes memakai SQLite in-memory.
 
+## Katalog Home dan driver sesi
+
+`GET /api/home` membaca katalog `modules` dan izin navigasi `role_permissions`. Izin navigasi tidak menggantikan pemeriksaan akses endpoint. `modules_status` bernilai `unavailable` jika katalog gagal dimuat, tanpa menghilangkan profil dan ringkasan Home.
+
+Driver sesi bawaan tetap `file`. Untuk mencoba driver database di lingkungan pengujian, terapkan migrasi terlebih dahulu, lalu gunakan `SESSION_DRIVER=database`. Payload sesi database dienkripsi secara default dengan kunci aplikasi. Perpindahan driver tidak membawa sesi lama; pengguna harus login ulang. Jika konfigurasi Laravel di-cache, perbarui cache konfigurasi sebelum menguji perubahan. Jangan gunakan salinan sesi lokal sebagai sesi produksi.
+
 ## API sesi Admin lokal
 
 | Endpoint | Respons |
@@ -96,6 +102,10 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 ## License
 
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+## Login web otomatis
+
+POST /api/auth/login menerima username dan password memakai sesi web dan CSRF. Username yang terdaftar sebagai identitas lokal memakai pemeriksa Admin lokal. Username lain memakai pemeriksa Doran. Upaya berbagi batas per menit dengan endpoint eksplisit sumber yang sama.
 
 ## Login Doran
 
