@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -10,15 +11,30 @@ class PortalDeviceSessions
 {
     public function reserve(int $user, string $token, string $label, ?int $replace, ?array $credential = null): ?int
     {
-        return DB::transaction(function () use ($user, $token, $label, $replace, $credential) {
-            // Take the SQLite write lock before reading availability, including on the non-replacement path.
-            $this->release($this->occupied($user)->where('last_activity_at', '<=', $this->cutoff()));
+        return $this->allocate($user, $token, $label, $replace, 'local', function () use ($user, $credential) {
             abort_unless($this->role($user) === 'admin', 401);
             if ($credential !== null) {
                 abort_unless(DB::table('auth_identities')->where('id', $credential[0])
                     ->where('user_id', $user)->where('provider', 'local')
                     ->where('password_hash', $credential[1])->exists(), 401, 'Login rejected.');
             }
+        });
+    }
+
+    public function reserveDoran(int $user, int $identity, string $token, string $label, ?int $replace): ?int
+    {
+        return $this->allocate($user, $token, $label, $replace, 'doran', function () use ($user, $identity) {
+            abort_unless(DB::table('auth_identities')->where(['id' => $identity, 'user_id' => $user, 'provider' => 'doran'])->exists()
+                && DB::table('user_roles')->where(['user_id' => $user, 'access_enabled' => false])->doesntExist(), 403);
+        });
+    }
+
+    private function allocate(int $user, string $token, string $label, ?int $replace, string $provider, Closure $authorize): ?int
+    {
+        return DB::transaction(function () use ($user, $token, $label, $replace, $provider, $authorize) {
+            // Take the SQLite write lock before reading authorization or availability.
+            $this->release($this->occupied($user)->where('last_activity_at', '<=', $this->cutoff()));
+            $authorize();
 
             if ($replace !== null) {
                 abort_unless($this->release($this->active($user)->where('id', $replace)) === 1, 404);
@@ -32,11 +48,11 @@ class PortalDeviceSessions
 
             $id = DB::table('account_device_sessions')->insertGetId([
                 'user_id' => $user, 'slot' => reset($available), 'token_hash' => hash('sha256', $token),
-                'provider' => 'local', 'device_label' => $label,
+                'provider' => $provider, 'device_label' => $label,
                 'created_at' => now(), 'last_activity_at' => now(),
             ]);
             DB::table('users')->where('id', $user)->update(['last_login_at' => now()]);
-            $this->audit('signed_in', $user);
+            $this->audit('signed_in', $user, $provider);
 
             return $id;
         }, 3);
@@ -72,11 +88,17 @@ class PortalDeviceSessions
         return $this->release($device === null ? $query : $query->where('id', $device));
     }
 
-    public function audit(string $reason, ?int $user = null): void
+    public function audit(string $reason, ?int $user = null, string $provider = 'local'): void
     {
         DB::table('auth_audit_events')->insert([
-            'reason_code' => $reason, 'user_id' => $user, 'provider' => 'local', 'created_at' => now(),
+            'reason_code' => $reason, 'user_id' => $user, 'provider' => $provider, 'created_at' => now(),
         ]);
+    }
+
+    public function rotate(int $user, string $token, string $replacement): bool
+    {
+        return $this->active($user)->where('token_hash', hash('sha256', $token))
+            ->update(['token_hash' => hash('sha256', $replacement)]) === 1;
     }
 
     private function release(Builder $query): int

@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\DoranFixtureLoginController;
 use App\Http\Controllers\Auth\FixtureOnboardingController;
 use App\Http\Controllers\Auth\FixturePortalController;
 use App\Http\Controllers\Auth\LocalPortalSessionController;
+use App\Http\Controllers\Auth\PortalSessionController;
 use App\Http\Controllers\FixtureAssessmentController;
 use App\Http\Controllers\FixtureCommunicationController;
 use App\Http\Controllers\FixtureCreativeSpaceController;
@@ -32,6 +33,16 @@ Route::prefix('api/dev/admin')->name('dev.admin.')->middleware(RequireDevelopmen
         Route::delete('devices/{device}', 'deviceRevoke')->whereNumber('device');
         Route::post('logout', 'logout')->name('logout');
         Route::post('logout-all', 'logoutAll')->name('logout-all');
+    });
+
+Route::prefix('api/portal')->name('portal.')
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalSessionController::class)->group(function () {
+        Route::get('csrf', 'csrf');
+        Route::post('login', 'login')->middleware('throttle:5,1');
+        Route::get('home', 'home')->name('home');
+        Route::get('onboarding', 'onboarding')->name('onboarding');
+        Route::post('logout', 'logout');
     });
 
 // Fixture routes retain their separate testing-only gate.

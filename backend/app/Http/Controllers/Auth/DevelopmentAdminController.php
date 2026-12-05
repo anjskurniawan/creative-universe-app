@@ -10,9 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
-use RuntimeException;
 
 class DevelopmentAdminController
 {
@@ -35,12 +33,7 @@ class DevelopmentAdminController
             'replace_device_id' => ['sometimes', 'required', 'integer', 'min:1'],
         ]);
         $identity = $identities->find($input['username']);
-        try {
-            $valid = $identity !== null && strlen($input['password']) <= 72 && ! str_contains($input['password'], "\0")
-                && Hash::check($input['password'], $identity->password_hash);
-        } catch (RuntimeException) {
-            $valid = false;
-        }
+        $valid = $identity !== null && $identities->verifiesPassword($identity, $input['password']);
 
         $user = $valid ? User::query()->find($identity->user_id) : null;
         if ($user === null || $this->devices->role($user->id) !== 'admin') {

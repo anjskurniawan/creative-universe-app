@@ -3,6 +3,8 @@
 return [
     'development_admin' => env('CU_DEVELOPMENT_ADMIN', false),
     'development_password_change' => env('CU_DEVELOPMENT_PASSWORD_CHANGE', false),
+    'development_portal' => env('CU_DEVELOPMENT_PORTAL', false),
+    'development_doran_accounts' => json_decode((string) env('CU_DEVELOPMENT_DORAN_ACCOUNTS', ''), true),
 
     /*
     |--------------------------------------------------------------------------

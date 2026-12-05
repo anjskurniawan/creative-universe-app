@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Services\Doran\DoranAccounts;
 use App\Services\Doran\DoranLoginPort;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -11,6 +12,8 @@ use PDOException;
 
 final class DoranFixtureLoginController
 {
+    public function __construct(private DoranAccounts $accounts) {}
+
     public function __invoke(Request $request, DoranLoginPort $doran): JsonResponse
     {
         abort_if(Auth::guard('web')->check(), 409);
@@ -28,12 +31,12 @@ final class DoranFixtureLoginController
         }
         $subject = $result['subject'] ?? null;
         $username = $result['username'] ?? null;
-        if ($result['status'] !== 'verified' || ! $this->validIdentifier($subject) || ! $this->validIdentifier($username)) {
+        if ($result['status'] !== 'verified' || ! DoranAccounts::validIdentifier($subject) || ! DoranAccounts::validIdentifier($username)) {
             return $this->reject('doran_invalid_identity', 502);
         }
 
         try {
-            $user = $this->resolveAccount($subject, $username, $result['email'] ?? null);
+            $user = $this->accounts->resolve($subject, $username, $result['email'] ?? null);
         } catch (PDOException $exception) {
             // SQLite may reject a competing writer after the transaction retries.
             if (DB::connection()->getDriverName() !== 'sqlite' || ((int) ($exception->errorInfo[1] ?? 0) & 0xFF) !== 5) {
@@ -55,58 +58,10 @@ final class DoranFixtureLoginController
         return response()->json(['id' => $user['id'], 'state' => $user['state']]);
     }
 
-    private function resolveAccount(string $subject, string $username, mixed $email): ?array
-    {
-        return DB::transaction(function () use ($subject, $username, $email): ?array {
-            $query = DB::table('auth_identities')->where('provider', 'doran')->where('provider_subject', $subject);
-            $identity = $query->first();
-            $user = $identity?->user_id;
-            if ($user !== null && DB::table('user_roles')->where('user_id', $user)->where('access_enabled', false)->exists()) {
-                return null;
-            }
-
-            if (is_string($email) && strlen($email) <= 254 && filter_var($email, FILTER_VALIDATE_EMAIL) !== false
-                && DB::table('users')->whereRaw('lower(email) = lower(?)', [$email])->when($user !== null, fn ($query) => $query->where('id', '!=', $user))->doesntExist()) {
-                $contact = ['email' => $email];
-            } else {
-                $contact = [];
-            }
-
-            if ($identity === null) {
-                $user = DB::table('users')->insertGetId($contact + ['created_at' => now(), 'updated_at' => now()]);
-                DB::table('auth_identities')->insert([
-                    'user_id' => $user, 'provider' => 'doran', 'provider_subject' => $subject, 'username' => $username,
-                ]);
-            } else {
-                $query->update(['username' => $username]);
-                if ($contact !== []) {
-                    DB::table('users')->where('id', $user)->update($contact + ['updated_at' => now()]);
-                }
-            }
-            $this->audit('doran_verified', $user);
-
-            $onboarding = DB::table('onboarding_states')->where('user_id', $user)->first();
-
-            return ['id' => $user, 'generation' => (int) ($onboarding->session_generation ?? 0), 'state' => $onboarding->status ?? 'onboarding_required'];
-        }, attempts: 3);
-    }
-
-    private function validIdentifier(mixed $value): bool
-    {
-        return is_string($value) && $value !== '' && trim($value) === $value && mb_strlen($value) <= 150;
-    }
-
     private function reject(string $reason, int $status): JsonResponse
     {
-        $this->audit($reason);
+        $this->accounts->audit($reason);
 
         return response()->json(['code' => $reason], $status);
-    }
-
-    private function audit(string $reason, ?int $user = null): void
-    {
-        DB::table('auth_audit_events')->insert([
-            'reason_code' => $reason, 'user_id' => $user, 'provider' => 'doran', 'created_at' => now(),
-        ]);
     }
 }

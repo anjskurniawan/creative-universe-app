@@ -20,6 +20,16 @@ class DevelopmentAdminIdentity
             ->where('provider_subject', $this->subject($username))->where('username', $username)->first();
     }
 
+    public function verifiesPassword(object $identity, #[\SensitiveParameter] string $password): bool
+    {
+        try {
+            return strlen($password) <= 72 && ! str_contains($password, "\0")
+                && Hash::check($password, $identity->password_hash);
+        } catch (RuntimeException) {
+            return false;
+        }
+    }
+
     public function provision(string $username, string $password): bool
     {
         $hash = Hash::make($password);
