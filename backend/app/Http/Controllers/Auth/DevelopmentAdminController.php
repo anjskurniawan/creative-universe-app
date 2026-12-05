@@ -104,10 +104,9 @@ class DevelopmentAdminController
         return response()->json(['events' => $events])->header('Cache-Control', 'private, no-store');
     }
 
-    public function changePassword(Request $request): Response
+    public function changePassword(Request $request, DevelopmentAdminIdentity $identities): Response
     {
-        abort_unless(config('app.development_password_change') === true, 404);
-        [$user] = $this->current($request);
+        [$user, $device] = $this->current($request);
         if (array_diff_key($request->all(), ['current_password' => true, 'new_password' => true]) !== []) {
             throw ValidationException::withMessages(['password' => 'Send only password fields.']);
         }
@@ -120,23 +119,7 @@ class DevelopmentAdminController
         if (strlen($input['new_password']) < 12) {
             throw ValidationException::withMessages(['new_password' => 'Password must have 12-72 bytes.']);
         }
-        DB::transaction(function () use ($user, $input) {
-            $identity = DB::table('auth_identities')->where('user_id', $user->id)->where('provider', 'local')
-                ->where('provider_subject', 'like', 'dev-admin:%')->first();
-            try {
-                $valid = $identity !== null && Hash::check($input['current_password'], $identity->password_hash);
-            } catch (RuntimeException) {
-                $valid = false;
-            }
-            if (! $valid) {
-                throw ValidationException::withMessages(['current_password' => 'Password rejected.']);
-            }
-            $updated = DB::table('auth_identities')->where('id', $identity->id)
-                ->where('password_hash', $identity->password_hash)->update(['password_hash' => Hash::make($input['new_password'])]);
-            abort_unless($updated === 1 && $this->devices->role($user->id) === 'admin', 409);
-            $this->devices->revoke($user->id);
-            $this->devices->audit('dev_password_changed', $user->id);
-        });
+        $identities->changePassword($user->id, $device, $input['current_password'], $input['new_password']);
         $this->forget($request);
 
         return response()->noContent();

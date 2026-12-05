@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Services\PortalDeviceSessions;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -20,10 +22,10 @@ class DevelopmentAdminTest extends TestCase
         config(['app.development_admin' => true, 'app.development_password_change' => true, 'session.driver' => 'database', 'app.key' => 'base64:'.base64_encode(random_bytes(32))]);
         $this->artisan('dev:provision-admin sample-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
         $this->artisan('dev:provision-admin second-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
-        $this->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
         $this->postJson('/api/dev/admin/login', ['username' => 'sample-admin', 'password' => self::PASSWORD])->assertOk();
         $ids = DB::table('users')->orderBy('id')->pluck('id');
-        $devices = app(\App\Services\PortalDeviceSessions::class);
+        $devices = app(PortalDeviceSessions::class);
         $devices->reserve($ids[0], 'synthetic-own-rollback', 'Other browser', null);
         $devices->reserve($ids[1], 'synthetic-foreign-rollback', 'Foreign browser', null);
         DB::unprepared("CREATE TRIGGER reject_dev_password_audit BEFORE INSERT ON auth_audit_events WHEN NEW.reason_code = 'dev_password_changed' BEGIN SELECT RAISE(ABORT, 'synthetic password audit failure'); END");
@@ -41,9 +43,9 @@ class DevelopmentAdminTest extends TestCase
         $this->app->instance('env', 'local');
         config(['app.development_admin' => true, 'app.development_password_change' => true, 'session.driver' => 'database', 'app.key' => 'base64:'.base64_encode(random_bytes(32))]);
         $this->artisan('dev:provision-admin sample-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
-        $this->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
         $this->postJson('/api/dev/admin/login', ['username' => 'sample-admin', 'password' => self::PASSWORD])->assertOk();
-        $payload = ['current_password' => 'incorrect-password', 'new_password' => 'synthetic-new-password'];
+        $payload = ['current_password' => 'incorrect-password', 'new_password' => ' synthetic-new-password '];
         config(['app.development_password_change' => false]);
         $this->postJson('/api/dev/admin/password', $payload)->assertNotFound();
         config(['app.development_password_change' => true]);
@@ -51,9 +53,28 @@ class DevelopmentAdminTest extends TestCase
         $this->assertTrue(Hash::check(self::PASSWORD, DB::table('auth_identities')->value('password_hash')));
         $payload['current_password'] = self::PASSWORD;
         $this->postJson('/api/dev/admin/password', $payload)->assertNoContent();
-        $this->assertTrue(Hash::check('synthetic-new-password', DB::table('auth_identities')->value('password_hash')));
+        $this->assertTrue(Hash::check(' synthetic-new-password ', DB::table('auth_identities')->value('password_hash')));
         $this->assertDatabaseHas('auth_audit_events', ['reason_code' => 'dev_password_changed']);
         $this->getJson('/api/dev/admin/home')->assertUnauthorized();
+    }
+
+    public function test_password_change_rejects_a_development_account_linked_to_doran(): void
+    {
+        $this->app->instance('env', 'local');
+        config(['app.development_admin' => true, 'app.development_password_change' => true, 'session.driver' => 'database']);
+        $this->artisan('dev:provision-admin sample-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
+        $this->withoutMiddleware(PreventRequestForgery::class);
+        $this->postJson('/api/dev/admin/login', ['username' => 'sample-admin', 'password' => self::PASSWORD])->assertOk();
+        DB::table('auth_identities')->insert([
+            'user_id' => DB::table('users')->value('id'), 'provider' => 'doran',
+            'provider_subject' => 'synthetic-doran', 'username' => 'sample-admin',
+        ]);
+
+        $this->postJson('/api/dev/admin/password', ['current_password' => self::PASSWORD, 'new_password' => 'synthetic-new-password'])
+            ->assertForbidden();
+        $this->assertTrue(Hash::check(self::PASSWORD, DB::table('auth_identities')->where('provider', 'local')->value('password_hash')));
+        $this->assertDatabaseMissing('auth_audit_events', ['reason_code' => 'dev_password_changed']);
+        $this->getJson('/api/dev/admin/home')->assertOk();
     }
 
     public function test_access_history_returns_only_the_latest_100_own_events_in_insertion_order(): void
@@ -62,10 +83,10 @@ class DevelopmentAdminTest extends TestCase
         config(['app.development_admin' => true, 'session.driver' => 'database', 'app.key' => 'base64:'.base64_encode(random_bytes(32))]);
         $this->artisan('dev:provision-admin sample-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
         $this->artisan('dev:provision-admin second-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
-        $this->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
         $this->postJson('/api/dev/admin/login', ['username' => 'sample-admin', 'password' => self::PASSWORD])->assertOk();
         $ids = DB::table('users')->orderBy('id')->pluck('id');
-        $devices = app(\App\Services\PortalDeviceSessions::class);
+        $devices = app(PortalDeviceSessions::class);
         for ($i = 0; $i < 105; $i++) {
             $devices->audit('event_'.$i, $ids[0]);
             $devices->audit('foreign_'.$i, $ids[1]);
@@ -81,11 +102,11 @@ class DevelopmentAdminTest extends TestCase
         config(['app.development_admin' => true, 'session.driver' => 'database', 'app.key' => 'base64:'.base64_encode(random_bytes(32))]);
         $this->artisan('dev:provision-admin sample-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
         $this->artisan('dev:provision-admin second-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
-        $this->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
         $this->getJson('/api/dev/admin/history')->assertUnauthorized();
         $this->postJson('/api/dev/admin/login', ['username' => 'sample-admin', 'password' => self::PASSWORD])->assertOk();
         $ids = DB::table('users')->orderBy('id')->pluck('id');
-        app(\App\Services\PortalDeviceSessions::class)->audit('foreign_event', $ids[1]);
+        app(PortalDeviceSessions::class)->audit('foreign_event', $ids[1]);
         $response = $this->getJson('/api/dev/admin/history')->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')->assertJsonCount(1, 'events')
             ->assertJsonPath('events.0.reason_code', 'signed_in');
@@ -100,7 +121,7 @@ class DevelopmentAdminTest extends TestCase
         $this->app->instance('env', 'local');
         config(['app.development_admin' => true, 'session.driver' => 'database', 'app.key' => 'base64:'.base64_encode(random_bytes(32))]);
         $this->artisan('dev:provision-admin sample-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
-        $this->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
         $this->postJson('/api/dev/admin/login', ['username' => 'sample-admin', 'password' => self::PASSWORD])->assertOk();
         $user = DB::table('users')->value('id');
 
@@ -118,7 +139,7 @@ class DevelopmentAdminTest extends TestCase
         config(['app.development_admin' => true, 'session.driver' => 'database', 'app.key' => 'base64:'.base64_encode(random_bytes(32))]);
         $this->artisan('dev:provision-admin sample-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
         $this->artisan('dev:provision-admin second-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
-        $this->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
         $this->patchJson('/api/dev/admin/profile', ['name' => 'Changed'])->assertUnauthorized();
         $this->postJson('/api/dev/admin/login', ['username' => 'sample-admin', 'password' => self::PASSWORD])->assertOk();
         $ids = DB::table('users')->orderBy('id')->pluck('id');
@@ -138,7 +159,7 @@ class DevelopmentAdminTest extends TestCase
         $this->app->instance('env', 'local');
         config(['app.development_admin' => true, 'session.driver' => 'database', 'app.key' => 'base64:'.base64_encode(random_bytes(32))]);
         $this->artisan('dev:provision-admin sample-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
-        $this->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
         $this->getJson('/api/dev/admin/profile')->assertUnauthorized();
         $this->postJson('/api/dev/admin/login', ['username' => 'sample-admin', 'password' => self::PASSWORD])->assertOk();
         $id = DB::table('users')->value('id');
@@ -156,10 +177,10 @@ class DevelopmentAdminTest extends TestCase
         config(['app.development_admin' => true, 'session.driver' => 'database', 'app.key' => 'base64:'.base64_encode(random_bytes(32))]);
         $this->artisan('dev:provision-admin sample-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
         $this->artisan('dev:provision-admin second-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
-        $this->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
         $this->postJson('/api/dev/admin/login', ['username' => 'sample-admin', 'password' => self::PASSWORD])->assertOk();
         $users = DB::table('users')->orderBy('id')->pluck('id');
-        $devices = app(\App\Services\PortalDeviceSessions::class);
+        $devices = app(PortalDeviceSessions::class);
         $own = $devices->reserve($users[0], 'synthetic-own-device', 'Other browser', null);
         $foreign = $devices->reserve($users[1], 'synthetic-foreign-device', 'Foreign browser', null);
         $response = $this->getJson('/api/dev/admin/devices')->assertOk()->assertJsonCount(2, 'devices')
@@ -182,10 +203,10 @@ class DevelopmentAdminTest extends TestCase
         $this->app->instance('env', 'local');
         config(['app.development_admin' => true, 'session.driver' => 'database', 'app.key' => 'base64:'.base64_encode(random_bytes(32))]);
         $this->artisan('dev:provision-admin sample-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
-        $this->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
         $this->postJson('/api/dev/admin/login', ['username' => 'sample-admin', 'password' => self::PASSWORD])->assertOk();
         $user = DB::table('users')->value('id');
-        $devices = app(\App\Services\PortalDeviceSessions::class);
+        $devices = app(PortalDeviceSessions::class);
         $device = $devices->reserve($user, 'synthetic-rollback-device', 'Other browser', null);
         DB::unprepared("CREATE TRIGGER reject_dev_revoke_audit BEFORE INSERT ON auth_audit_events WHEN NEW.reason_code = 'dev_device_revoked' BEGIN SELECT RAISE(ABORT, 'synthetic audit failure'); END");
 
@@ -219,7 +240,7 @@ class DevelopmentAdminTest extends TestCase
         $this->assertDatabaseCount('users', 1);
 
         // Laravel's feature client does not supply browser origin metadata. The socket smoke tests CSRF separately.
-        $this->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
         $this->postJson('/api/dev/admin/login', ['username' => 'sample-admin', 'password' => 'wrong'])->assertUnauthorized();
         $this->postJson('/api/dev/admin/login', ['username' => 'sample-admin', 'password' => self::PASSWORD])->assertOk();
         $this->getJson('/api/dev/admin/home')->assertOk()->assertJsonPath('role', 'admin');

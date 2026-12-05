@@ -60,6 +60,11 @@ class PortalDeviceSessions
         return $this->active($user)->orderBy('id')->get(['id', 'device_label', 'last_activity_at']);
     }
 
+    public function isActive(int $user, int $device): bool
+    {
+        return $this->active($user)->where('id', $device)->exists();
+    }
+
     public function revoke(int $user, ?int $device = null): int
     {
         $query = $this->occupied($user);

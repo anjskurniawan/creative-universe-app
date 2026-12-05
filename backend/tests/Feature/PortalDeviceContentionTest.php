@@ -2,16 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Services\DevelopmentAdminIdentity;
 use App\Services\PortalDeviceSessions;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class PortalDeviceContentionTest extends TestCase
 {
-    public function test_stale_credential_cannot_reserve_after_password_change_on_another_connection(): void
+    public function test_password_change_and_login_reservation_serialize_on_separate_connections(): void
     {
         $this->assertSame('testing', app()->environment());
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
@@ -35,18 +37,47 @@ class PortalDeviceContentionTest extends TestCase
             $a->table('user_roles')->insert(['user_id' => $user, 'role' => 'admin', 'access_enabled' => true]);
             $identity = $a->table('auth_identities')->insertGetId([
                 'user_id' => $user, 'provider' => 'local', 'provider_subject' => 'dev-admin:synthetic',
-                'username' => 'synthetic', 'password_hash' => 'old-synthetic-hash',
+                'username' => 'synthetic', 'password_hash' => Hash::make('old-synthetic-password'),
             ]);
+            $devices = app(PortalDeviceSessions::class);
+            $credentials = app(DevelopmentAdminIdentity::class);
             $observed = $a->table('auth_identities')->where('id', $identity)->value('password_hash');
-            $b->table('auth_identities')->where('id', $identity)->update(['password_hash' => 'new-synthetic-hash']);
+            $caller = $devices->reserve($user, 'caller', 'Synthetic caller', null, [$identity, $observed]);
+            $this->assertNotNull($caller);
 
+            DB::setDefaultConnection('portal_b');
+            $credentials->changePassword($user, $caller, 'old-synthetic-password', 'new-synthetic-password');
+            DB::setDefaultConnection('portal_a');
             try {
-                app(PortalDeviceSessions::class)->reserve($user, 'stale-token', 'synthetic', null, [$identity, $observed]);
+                $devices->reserve($user, 'stale-token', 'Synthetic stale browser', null, [$identity, $observed]);
                 $this->fail('A stale credential reserved a device after a password change.');
             } catch (HttpException $exception) {
                 $this->assertSame(401, $exception->getStatusCode());
             }
-            $this->assertSame(0, $a->table('account_device_sessions')->count());
+            $this->assertNull($devices->touch($user, 'caller'));
+            $this->assertSame(1, $a->table('account_device_sessions')->count());
+
+            $observed = $a->table('auth_identities')->where('id', $identity)->value('password_hash');
+            $caller = $devices->reserve($user, 'second-caller', 'Synthetic caller', null, [$identity, $observed]);
+            $this->assertNotNull($caller);
+            $a->beginTransaction();
+            $this->assertNotNull($devices->reserve($user, 'concurrent-login', 'Synthetic other browser', null, [$identity, $observed]));
+            DB::setDefaultConnection('portal_b');
+            try {
+                $credentials->changePassword($user, $caller, 'new-synthetic-password', 'final-synthetic-password');
+                $this->fail('Password change committed while a competing writer held the SQLite lock.');
+            } catch (QueryException $exception) {
+                $this->assertSame(5, (int) $exception->errorInfo[1]); // SQLITE_BUSY
+            } finally {
+                $a->commit();
+            }
+
+            $credentials->changePassword($user, $caller, 'new-synthetic-password', 'final-synthetic-password');
+            $this->assertTrue(Hash::check('final-synthetic-password', $a->table('auth_identities')->where('id', $identity)->value('password_hash')));
+            $this->assertNull($devices->touch($user, 'second-caller'));
+            $this->assertNull($devices->touch($user, 'concurrent-login'));
+            $this->assertSame(0, $a->table('account_device_sessions')->whereNotNull('slot')->count());
+            $this->assertSame(2, $a->table('auth_audit_events')->where('user_id', $user)->where('reason_code', 'dev_password_changed')->count());
         } finally {
             DB::setDefaultConnection('sqlite');
             DB::purge('portal_a');

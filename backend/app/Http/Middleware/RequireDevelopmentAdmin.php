@@ -16,10 +16,11 @@ class RequireDevelopmentAdmin
             && config('database.connections.sqlite.driver') === 'sqlite';
     }
 
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, ?string $feature = null): Response
     {
         // Require a direct loopback connection, not an address claimed by a proxy.
         abort_unless(self::enabled()
+            && ($feature === null || config($feature) === true)
             && config('session.driver') === 'database'
             && in_array(config('session.connection'), [null, 'sqlite'], true)
             && in_array($request->server('REMOTE_ADDR'), ['127.0.0.1', '::1'], true)

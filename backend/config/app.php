@@ -2,7 +2,7 @@
 
 return [
     'development_admin' => env('CU_DEVELOPMENT_ADMIN', false),
-
+    'development_password_change' => env('CU_DEVELOPMENT_PASSWORD_CHANGE', false),
 
     /*
     |--------------------------------------------------------------------------
