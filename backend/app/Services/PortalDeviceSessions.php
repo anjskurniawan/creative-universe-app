@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+class PortalDeviceSessions
+{
+    public function reserve(int $user, string $token, string $label, ?int $replace): ?int
+    {
+        return DB::transaction(function () use ($user, $token, $label, $replace) {
+            // Take the SQLite write lock before reading availability, including on the non-replacement path.
+            $this->release($this->occupied($user)->where('last_activity_at', '<=', $this->cutoff()));
+            abort_unless($this->role($user) === 'admin', 401);
+
+            if ($replace !== null) {
+                abort_unless($this->release($this->active($user)->where('id', $replace)) === 1, 404);
+            }
+
+            $used = $this->active($user)->pluck('slot')->all();
+            $available = array_diff(range(1, 4), $used);
+            if ($available === []) {
+                return null;
+            }
+
+            $id = DB::table('account_device_sessions')->insertGetId([
+                'user_id' => $user, 'slot' => reset($available), 'token_hash' => hash('sha256', $token),
+                'provider' => 'local', 'device_label' => $label,
+                'created_at' => now(), 'last_activity_at' => now(),
+            ]);
+            DB::table('users')->where('id', $user)->update(['last_login_at' => now()]);
+            $this->audit('signed_in', $user);
+
+            return $id;
+        }, 3);
+    }
+
+    public function role(int $user): ?string
+    {
+        return DB::table('user_roles')->where('user_id', $user)->where('access_enabled', true)
+            ->whereIn('role', ['admin', 'member'])->value('role');
+    }
+
+    public function touch(int $user, string $token): ?int
+    {
+        $device = $this->active($user)->where('token_hash', hash('sha256', $token));
+
+        return $device->update(['last_activity_at' => now()]) === 1 ? $device->value('id') : null;
+    }
+
+    public function devices(int $user): Collection
+    {
+        return $this->active($user)->orderBy('id')->get(['id', 'device_label', 'last_activity_at']);
+    }
+
+    public function revoke(int $user, ?int $device = null): int
+    {
+        $query = $this->occupied($user);
+
+        return $this->release($device === null ? $query : $query->where('id', $device));
+    }
+
+    public function audit(string $reason, ?int $user = null): void
+    {
+        DB::table('auth_audit_events')->insert([
+            'reason_code' => $reason, 'user_id' => $user, 'provider' => 'local', 'created_at' => now(),
+        ]);
+    }
+
+    private function release(Builder $query): int
+    {
+        return $query->update(['slot' => null, 'revoked_at' => now()]);
+    }
+
+    private function occupied(int $user): Builder
+    {
+        return DB::table('account_device_sessions')->where('user_id', $user)->whereNotNull('slot');
+    }
+
+    private function active(int $user): Builder
+    {
+        return $this->occupied($user)->where('last_activity_at', '>', $this->cutoff());
+    }
+
+    private function cutoff(): string
+    {
+        return now()->subMinutes((int) config('session.lifetime'))->toDateTimeString();
+    }
+}
