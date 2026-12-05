@@ -48,3 +48,43 @@ Satu role utama dan HRD sebagai izin tambahan adalah baseline, bukan grant. Slot
 Tidak membuka endpoint, linking, katalog resmi, aturan nama/WhatsApp bisnis, TTL/throttle produk, pemulihan Admin, transfer atau mutasi role generik, penggantian slot, atau status/notifikasi rejeksi pascapenghapusan. OD-03/04/05 penuh dan G1 tetap terbuka.
 
 **Bukti tahap 03:** review statis atas relay `P1-development-decisions.md`, rekonsiliasi BE-P1-01/02 dan draft 0.1 yang diberikan, Registry §03/04, pin Guidebook, serta migrasi native yang disertakan. Pemetaan di atas adalah kriteria bukti, bukan hasil runtime. Dokumen diserahkan melalui jawaban ini saja; tidak ada perubahan workspace, migrasi, akses layanan, atau mutasi board. Orchestrator meninjau revisi ini sebelum assignment BE-P1-04; kartu tetap **BLOCKED**.
+
+## Revisi 0.3: kontrak browser lokal (dev/test)
+
+## 6. Revisi 0.3; Kontrak minimum auth/session/CSRF lokal
+
+**`P1-05-LOCAL-CONTRACT-01` · BE-P1-03 `t_0d703100` · BLOCKED.** Addendum untuk `docs/planning/backend/handoff/P1-contract.md`; penerimaan persistensi 0.2 (§§1–5) tetap utuh. Baseline `accb5e9e9529bf9b3bf0331d3d08b96e8481600e`, draft PR #3, worktree `C:/laragon/www/creative-universe-backend-implementation`, satu penulis. Handoff `default` → `backend-engineer`, named-profile Direct pada kartu yang sama; bukan dispatch, unblock, atau jalur kedua.
+
+### 6.1 Otoritas fixture dan batas HTTP
+
+Daftarkan route hanya dari runner harness dev/test terisolasi yang diaktifkan eksplisit sebelum bootstrap; jika isolasi tidak terbukti, hentikan bootstrap harness. Runtime umum tidak mendaftarkan route, mapping, seed, atau grant. Fixture eksplisit `A1` memetakan username sintetis secara persis ke `users.id` hasil factory; status dan izin probe berasal dari registry fixture sisi server yang dibaca ulang, bukan cookie atau snapshot saat login. `users.email` bukan username atau bukti otoritas. Verifikasi password terhadap hash native `users.password` memakai hasher Laravel; ketiadaan mapping unik, akun, hash yang dapat diverifikasi, status aktif, atau izin probe menolak login. Identitas Doran atau relasi campuran ditolak tanpa fallback atau panggilan provider. Tidak ada akun default, provisioning Admin, atau akses Home/API bisnis.
+
+| Method dan path harness | Request dan hasil |
+| --- | --- |
+| `GET /__p1/auth/csrf` | Tanpa input; membentuk sesi anonim bila perlu. `200 {"csrf_token":"…"}` untuk sesi browser saat ini. Sesi anonim tidak punya pemilik terautentikasi atau izin privat. |
+| `POST /__p1/auth/login` | JSON hanya `username` dan `password` (string nonkosong, masing-masing maksimal 64 dan 72 byte; body maksimum 1 KiB), cookie pra-login dan `X-CSRF-TOKEN`. Setelah verifikasi dan commit penerbitan, `204` dengan cookie ID baru; ID pra-login dimusnahkan, token CSRF diganti. Ambil token baru lewat GET. Klien yang sudah terautentikasi harus logout sebelum login ulang. |
+| `GET /__p1/auth/probe` | Tanpa query/body atau target. `204` hanya jika sesi, pemilik, status, dan izin probe terkini sah; tanpa data bisnis atau identitas. |
+| `POST /__p1/auth/logout` | Tanpa query/body atau target; cookie dan `X-CSRF-TOKEN` wajib. Cabut hanya sesi pemanggil berdasarkan konteks server; `204` dan hapus cookie setelah commit. |
+
+Semua respons `Cache-Control: no-store`. Error hanya `{"error":"…"}`: login gagal `401 login_denied` dengan bentuk sama untuk input semantik tidak sah, kredensial salah, akun tak berwenang, pending/inactive, atau kapasitas penuh; kegagalan sesi/status/izin pada route privat `403 access_denied`; input struktural/target tak didukung `400 invalid_request`; CSRF hilang/salah `403 request_denied`. Tidak ada redirect, detail akun, atau retry otomatis. `429 try_later` memakai `Retry-After`; kegagalan store/lock yang mencegah keputusan aman memberi `503 try_later`, tanpa penerbitan atau perubahan sesi lama. Setelah sesi mati, ambil CSRF baru dan login ulang secara eksplisit; jangan replay mutasi.
+
+### 6.2 State server, transport, dan batas penerbitan
+
+Gunakan middleware stateful Laravel dan validasi CSRF nyata pada login/logout serta setiap mutasi harness; jangan gunakan bypass bawaan testing. Satu origin HTTPS harness, tanpa menetapkan origin hosting; cookie sesi `Secure`, `HttpOnly`, `SameSite=Lax`, host-only, path mencakup seluruh route harness. Cookie persisten tidak melampaui tenggat server; pembukaan ulang profil browser tidak memperpanjang tenggat. Tidak ada bearer, remember-me, atau ID sesi dari body/query.
+
+Pertahankan `sessions` native (`id`, `user_id` nullable berindeks tanpa FK, `payload`, `last_activity`) dan `password_reset_tokens` tanpa perubahan. Untuk harness, tambahkan tabel pendamping disposable: `user_id` PK/FK ke `users.id`, `session_id` NOT NULL UNIQUE/FK ke `sessions.id`, `issued_at` dan `expires_at` NOT NULL (epoch detik, `expires_at > issued_at`). Gunakan FK `RESTRICT`; lepas slot sebelum menghapus sesi. Row native saja tidak memberi akses. Pada setiap request privat, cocokkan ID cookie yang diproses Laravel dengan slot dan row native, pemilik guard, akun terkini, status dan izin untuk aksi. Target asing, mismatch, row hilang, atau state tak dikenal ditolak. Logout/revoke menghapus slot dan row native secara atomik; suspend/resign efektif wajib menginvalidasi sesi sebelum akses bisa kembali, tetapi aksi lifecycle tidak dibuka di sini.
+
+Slice pertama **satu slot aktif per akun**, bukan dukungan multi-device. Dalam satu transaksi SQLite, serialisasikan pemeriksaan slot, penghapusan slot kedaluwarsa, penyimpanan row native baru dan reservasi slot; jangan kirim cookie autentikasi sebelum commit. Slot hidup tidak diganti. Integrasi handler Laravel wajib mencegah save akhir request menghidupkan lagi sesi yang dirotasi/dicabut atau menulis sesi autentikasi di luar reservasi. Jika atomisitas ini belum terbukti, penerbitan tetap nonaktif. Batas OD-03 tetap maksimal empat aktif, tanpa menerbitkan sesi kelima atau eviction diam-diam. Multi-device belum siap; metadata/daftar perangkat, pilihan sesi kelima, revoke perangkat lain/semua memerlukan kontrak dan bukti terpisah.
+
+Parameter fixture eksplisit: TTL anonim 5 menit, TTL absolut autentikasi 30 menit, tanpa timeout idle yang lebih pendek; `last_activity` bukan perpanjangan TTL. Maksimal 5 POST login lolos CSRF per 15 menit per sumber koneksi harness tepercaya, termasuk percobaan gagal, tanpa bergantung pada keberadaan username. Gunakan clock fixture dan cache atomik; kegagalan limiter menutup login. Audit tersanitasi: waktu, hasil, sumber `local`, kode alasan, ID akun bila diketahui sah, dan ID permintaan bila relevan; tanpa kredensial, cookie, token, ID sesi, atau payload.
+
+### 6.3 Bukti dan gerbang implementasi
+
+| Sumber | Invariant → bukti HTTP yang diminta |
+| --- | --- |
+| Registry §§03/05; FND-01; AUT Jalur/Kredensial; I1/I2/I17; QA AUTH-01/02 | Hash benar + mapping berwenang berhasil; sandi salah, username tak dikenal, hash valid tanpa otoritas, pending/inactive dan identitas ambigu memberi deny generik tanpa sesi baru/fallback. Uji throttle dan redaksi; kegagalan login tidak memutus sesi sah lain. Tidak mengklaim oracle Doran/onboarding. |
+| OD-03; FND-03; AUT Cakupan/Siklus; I6; QA SES-01/02 | Cookie jar menyimpan ID baru; replay ID pra-login gagal. Uji CSRF valid/hilang/salah pada login/logout melalui middleware nyata. Uji logout, replay sesi revoked, kedaluwarsa dengan clock fixture, dan deny pada request berikutnya setelah status/izin berubah. Jar akun lain tetap sah untuk dirinya; target eksplisit ditolak dan mismatch pemilik fixture gagal tertutup. Uji dua login overlap pada satu slot dan replay request lama setelah revoke sebelum menerima atomisitas; bukan bukti perangkat kedua–kelima. |
+
+Jalur pertama yang sah: setelah review 0.3 dan konfirmasi dependency BE-P1-04/OD-03/16, mulai dari runner serta handler/slot, lalu gate HTTP minimum pada satu kartu BE-P1-05. Runner eksplisit sebelum bootstrap, tanpa `.env` atau config cache aplikasi; sebelum DDL, verifikasi driver SQLite, path kanonis file disposable yang sama pada koneksi independen, FK aktif pada masing-masing, serta store/namespace cache test efektif. Bila target tidak terbukti, hentikan.
+
+Review ini statis; QA-P04-RECOVERY-01 mendukung persistensi 0.2, bukan PASS HTTP. Tidak ada tes runtime, perubahan workspace/data, atau mutasi kartu. Bootstrap/reset/recovery Admin, mutasi Admin terakhir, role/lifecycle, payload/provider Doran, TTL/throttle produksi, dan G1 tetap nonaktif/deferred. Orchestrator meninjau bukti dan scope sebelum satu kartu BE-P1-05 dapat dibuat.
