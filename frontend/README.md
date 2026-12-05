@@ -1,36 +1,31 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Creative Universe Frontend
 
-## Getting Started
+Aplikasi memakai Node.js 24 LTS, Next.js 16.5.0 App Router, React 19.3.1, TypeScript 6.0.3, dan Tailwind CSS 4.3.5. Komponen dan aset yang sudah ada dipertahankan. Sumber desain ada di `../ui-ux/`.
 
-First, run the development server:
+| Kebutuhan | Baseline |
+| --- | --- |
+| Komponen interaktif dan aksesibilitas | Headless UI 2.2.10 dan kontrol HTML native yang sesuai |
+| Motion dan lifecycle React | GSAP 3.15.1 dan @gsap/react 2.1.2 |
+| 3D dan WebGL | Three.js 0.187.0 dan @types/three 0.187.0 |
+| Lint | ESLint 9.39.5 dengan eslint-config-next 16.5.0. Plugin transitif Next masih membutuhkan ESLint 9. |
 
-```bash
+## Development dan validasi
+
+```sh
+npm ci --strict-peer-deps
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run lint
+npm run typecheck
+npm audit
+npm run build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`npm run build` menghasilkan HTML, aset, dan data statis di `out/`. Gunakan server berkas statis untuk memeriksa path langsung seperti `/admin/dashboard/agents/kanban/`. Node.js dipakai saat development dan build. Untuk produksi, unggah hasil export. Kebutuhan autentikasi dan pemrosesan server berada di Laravel. Rute frontend dinamis harus mempunyai daftar path yang diketahui saat build. Referensi [Next.js static exports](https://nextjs.org/docs/app/guides/static-exports).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Komponen dan motion
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Gunakan Headless UI untuk primitive interaktif seperti dialog, menu, dan listbox. Gunakan Tailwind dan CSS statis untuk layout, tipografi, desain responsif, dan keadaan visual. Kendalikan motion melalui TypeScript dengan GSAP, termasuk transisi antarkeadaan. Hindari keyframes, animation, dan transition CSS serta utilitas Tailwind yang memicunya.
 
-## Learn More
+Impor GSAP dan `@gsap/react` pada komponen yang menggunakan motion, beri scope pada `useGSAP`, bersihkan tween dan listener, dan hormati `prefers-reduced-motion` termasuk ketika preferensinya berubah. Muat Three.js hanya pada pengalaman 3D. Saat komponen dilepas, hentikan loop render dan lepaskan renderer, geometri, material, tekstur, serta listener. Baseline memasang Three.js untuk penggunaan yang relevan.
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Konfigurasi publik boleh masuk ke build statis. Simpan kredensial, kunci, dan URL rahasia di lingkungan server Laravel.
