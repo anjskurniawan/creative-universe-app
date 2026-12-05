@@ -1,0 +1,110 @@
+[
+  {
+    "id": "dashboard-manager",
+    "route": "/leadership",
+    "label": "Dashboard Pimpinan",
+    "variant": "Manajer · lintas Creative"
+  },
+  {
+    "id": "dashboard-spv",
+    "route": "/leadership",
+    "label": "Dashboard Pimpinan",
+    "variant": "SPV · Design dan tugas sendiri"
+  },
+  {
+    "id": "decisions-manager",
+    "route": "/leadership/decisions",
+    "label": "Antrean keputusan",
+    "variant": "Manajer · lintas Creative"
+  },
+  {
+    "id": "decisions-spv",
+    "route": "/leadership/decisions",
+    "label": "Antrean keputusan",
+    "variant": "SPV · fokus Design"
+  },
+  {
+    "id": "approvals-queue",
+    "route": "/leadership/approvals",
+    "label": "Persetujuan Creative",
+    "variant": "Manajer / SPV / Admin · menunggu"
+  },
+  {
+    "id": "approval-agent",
+    "route": "/leadership/approvals/{applicationId}",
+    "label": "Detail pengajuan",
+    "variant": "Manajer / SPV · empat Agent"
+  },
+  {
+    "id": "approval-admin",
+    "route": "/leadership/approvals/{applicationId}",
+    "label": "Detail pengajuan",
+    "variant": "Admin · slot pimpinan penuh"
+  },
+  {
+    "id": "approval-confirm",
+    "route": "/leadership/approvals/{applicationId}",
+    "label": "Konfirmasi persetujuan",
+    "variant": "Pemeriksa · konfirmasi"
+  },
+  {
+    "id": "approval-reject",
+    "route": "/leadership/approvals/{applicationId}",
+    "label": "Konfirmasi penolakan",
+    "variant": "Pemeriksa · konfirmasi penolakan"
+  },
+  {
+    "id": "approval-decided",
+    "route": "/leadership/approvals/{applicationId}",
+    "label": "Hasil pengajuan terkini",
+    "variant": "Pemeriksa · sudah diputus"
+  },
+  {
+    "id": "team-manager",
+    "route": "/leadership/team",
+    "label": "Anggota dan rekam kerja",
+    "variant": "Manajer · lintas Creative"
+  },
+  {
+    "id": "team-spv",
+    "route": "/leadership/team",
+    "label": "Anggota dan rekam kerja",
+    "variant": "SPV · Designer"
+  },
+  {
+    "id": "team-transfer",
+    "route": "/leadership/team",
+    "label": "Pindah ke Creative",
+    "variant": "Pemeriksa berwenang · konfirmasi"
+  },
+  {
+    "id": "member-record",
+    "route": "/leadership/team/{memberId}",
+    "label": "Rekam anggota",
+    "variant": "Manajer / SPV · Designer"
+  },
+  {
+    "id": "member-video",
+    "route": "/leadership/team/{memberId}",
+    "label": "Rekam anggota",
+    "variant": "Manajer · Creative Video"
+  },
+  {
+    "id": "member-confirm",
+    "route": "/leadership/team/{memberId}",
+    "label": "Pengelolaan anggota",
+    "variant": "Berwenang · konfirmasi dan batas hierarki"
+  },
+  {
+    "id": "design-settings",
+    "route": "/leadership/design-settings",
+    "label": "Pengaturan Design",
+    "variant": "Manajer / SPV · libur, SLA, revisi"
+  },
+  {
+    "id": "specializations",
+    "route": "/leadership/specializations",
+    "label": "Spesialisasi",
+    "variant": "Manajer / SPV · kategori Design"
+  }
+]

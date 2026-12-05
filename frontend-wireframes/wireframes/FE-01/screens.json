@@ -1,0 +1,20 @@
+[
+  {"id":"home-user","route":"/home","label":"Home User","variant":"User"},
+  {"id":"home-user-hrd","route":"/home","label":"Home User dengan izin HRD","variant":"User + izin Assessment HRD"},
+  {"id":"home-designer","route":"/home","label":"Home Designer","variant":"Creative Designer"},
+  {"id":"home-video","route":"/home","label":"Home Video","variant":"Creative Video"},
+  {"id":"home-content-creator","route":"/home","label":"Home Content Creator","variant":"Content Creator"},
+  {"id":"home-video-analyst","route":"/home","label":"Home Video Analyst","variant":"Creative Video Analyst"},
+  {"id":"home-spv","route":"/home","label":"Home SPV","variant":"SPV Creative Designer"},
+  {"id":"home-manajer","route":"/home","label":"Home Manajer","variant":"Manajer Creative Production"},
+  {"id":"home-admin","route":"/home","label":"Home Admin","variant":"Admin"},
+  {"id":"home-no-modules","route":"/home","label":"Tanpa aplikasi","variant":"User · katalog kosong"},
+  {"id":"home-module-disabled","route":"/home","label":"Aplikasi dimatikan","variant":"User · modul sementara dinonaktifkan"},
+  {"id":"home-summary-error","route":"/home","label":"Ringkasan gagal","variant":"Designer · gagal memuat pekerjaan"},
+  {"id":"status-403","route":"/status/{kind}","label":"Akses ditolak","variant":"403"},
+  {"id":"status-404","route":"/status/{kind}","label":"Halaman tidak ditemukan","variant":"404"},
+  {"id":"status-destination-missing","route":"/status/{kind}","label":"Tujuan tidak tersedia","variant":"tujuan hilang atau akses berubah"},
+  {"id":"status-maintenance","route":"/status/{kind}","label":"Pemeliharaan","variant":"maintenance"},
+  {"id":"status-module-unavailable","route":"/status/{kind}","label":"Modul tidak tersedia","variant":"modul sementara tidak tersedia"},
+  {"id":"status-sign-in-required","route":"/status/{kind}","label":"Login diperlukan","variant":"tujuan memerlukan login"}
+]

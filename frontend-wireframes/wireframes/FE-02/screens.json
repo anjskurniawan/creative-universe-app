@@ -1,0 +1,158 @@
+[
+  {
+    "id": "login-identity",
+    "route": "/",
+    "label": "Login",
+    "variant": "guest · identitas kosong"
+  },
+  {
+    "id": "login-alias",
+    "route": "/login",
+    "label": "Login · alias",
+    "variant": "guest · alias menuju layar login"
+  },
+  {
+    "id": "login-identity-invalid",
+    "route": "/",
+    "label": "Identitas tidak valid",
+    "variant": "guest · validasi identitas"
+  },
+  {
+    "id": "login-password",
+    "route": "/",
+    "label": "Kata sandi",
+    "variant": "guest · langkah kedua"
+  },
+  {
+    "id": "login-password-invalid",
+    "route": "/",
+    "label": "Kata sandi kosong",
+    "variant": "guest · validasi kata sandi"
+  },
+  {
+    "id": "login-processing",
+    "route": "/",
+    "label": "Memproses login",
+    "variant": "guest · memproses"
+  },
+  {
+    "id": "login-rejected",
+    "route": "/",
+    "label": "Login ditolak",
+    "variant": "guest · kredensial ditolak"
+  },
+  {
+    "id": "login-service-error",
+    "route": "/",
+    "label": "Layanan terganggu",
+    "variant": "guest · gangguan layanan"
+  },
+  {
+    "id": "login-rate-limit",
+    "route": "/",
+    "label": "Percobaan dibatasi",
+    "variant": "guest · terlalu banyak percobaan"
+  },
+  {
+    "id": "devices-select",
+    "route": "/access/devices",
+    "label": "Pilih perangkat",
+    "variant": "akun terverifikasi contoh · perangkat kelima"
+  },
+  {
+    "id": "devices-confirm",
+    "route": "/access/devices",
+    "label": "Konfirmasi ganti sesi",
+    "variant": "akun terverifikasi contoh · konfirmasi"
+  },
+  {
+    "id": "devices-unavailable",
+    "route": "/access/devices",
+    "label": "Daftar perangkat berubah",
+    "variant": "akun terverifikasi contoh · daftar gagal atau berubah"
+  },
+  {
+    "id": "access-suspended",
+    "route": "/access/status",
+    "label": "Akses ditangguhkan",
+    "variant": "akun terverifikasi contoh · ditangguhkan"
+  },
+  {
+    "id": "access-restricted",
+    "route": "/access/status",
+    "label": "Akses dibatasi",
+    "variant": "akun terverifikasi contoh · dibatasi atau resign"
+  },
+  {
+    "id": "onboarding-name",
+    "route": "/onboarding",
+    "label": "Lengkapi nama",
+    "variant": "pengguna baru · nama belum tersedia"
+  },
+  {
+    "id": "onboarding-profile",
+    "route": "/onboarding",
+    "label": "Lengkapi profil",
+    "variant": "pengguna baru · data awal tersedia"
+  },
+  {
+    "id": "onboarding-invalid",
+    "route": "/onboarding",
+    "label": "Periksa profil",
+    "variant": "pengguna baru · validasi"
+  },
+  {
+    "id": "onboarding-failure",
+    "route": "/onboarding",
+    "label": "Pengiriman gagal",
+    "variant": "pengguna baru · kirim gagal"
+  },
+  {
+    "id": "onboarding-noncreative",
+    "route": "/onboarding",
+    "label": "Onboarding selesai",
+    "variant": "non-Creative · aktif"
+  },
+  {
+    "id": "onboarding-pending",
+    "route": "/onboarding/status",
+    "label": "Menunggu persetujuan",
+    "variant": "Creative · pending"
+  },
+  {
+    "id": "onboarding-approved",
+    "route": "/onboarding/status",
+    "label": "Pengajuan diterima",
+    "variant": "Creative · approved"
+  },
+  {
+    "id": "onboarding-rejected",
+    "route": "/onboarding/status",
+    "label": "Pengajuan ditolak",
+    "variant": "Creative · rejected"
+  },
+  {
+    "id": "help-form",
+    "route": "/help/login",
+    "label": "Laporkan kendala login",
+    "variant": "guest · formulir tanpa sesi"
+  },
+  {
+    "id": "help-invalid",
+    "route": "/help/login",
+    "label": "Periksa laporan",
+    "variant": "guest · validasi"
+  },
+  {
+    "id": "help-failure",
+    "route": "/help/login",
+    "label": "Laporan gagal dikirim",
+    "variant": "guest · gagal kirim"
+  },
+  {
+    "id": "help-confirmation",
+    "route": "/help/login",
+    "label": "Laporan diterima",
+    "variant": "guest · konfirmasi dan referensi"
+  }
+]
