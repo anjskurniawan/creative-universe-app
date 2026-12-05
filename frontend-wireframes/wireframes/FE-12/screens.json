@@ -1,0 +1,122 @@
+[
+  {
+    "id": "space-creative",
+    "route": "/creative-space",
+    "label": "Creative Space",
+    "variant": "Creative Agent · ringkasan"
+  },
+  {
+    "id": "space-manager",
+    "route": "/creative-space",
+    "label": "Creative Space pengelola",
+    "variant": "Manajer / Admin · ringkasan"
+  },
+  {
+    "id": "members-active",
+    "route": "/creative-space/members",
+    "label": "Direktori Creative",
+    "variant": "anggota aktif · showcase"
+  },
+  {
+    "id": "members-empty",
+    "route": "/creative-space/members",
+    "label": "Direktori kosong",
+    "variant": "pencarian tanpa hasil"
+  },
+  {
+    "id": "member-active",
+    "route": "/creative-space/members/{memberId}",
+    "label": "Profil kerja anggota",
+    "variant": "anggota aktif · profil dan showcase"
+  },
+  {
+    "id": "member-history",
+    "route": "/creative-space/members/{memberId}",
+    "label": "Histori keanggotaan",
+    "variant": "Manajer / Admin · arsip anggota"
+  },
+  {
+    "id": "reports-owner",
+    "route": "/creative-space/reports",
+    "label": "Daftar rapor",
+    "variant": "Creative Agent · sendiri dan ringkasan rekan"
+  },
+  {
+    "id": "reports-spv",
+    "route": "/creative-space/reports",
+    "label": "Daftar rapor Design",
+    "variant": "SPV Design · periode dalam cakupan"
+  },
+  {
+    "id": "reports-manager",
+    "route": "/creative-space/reports",
+    "label": "Daftar dan arsip rapor",
+    "variant": "Manajer / Admin · cakupan pengelolaan"
+  },
+  {
+    "id": "reports-empty",
+    "route": "/creative-space/reports",
+    "label": "Rapor belum terbit",
+    "variant": "pemilik · belum ada rapor terbit"
+  },
+  {
+    "id": "report-owner",
+    "route": "/creative-space/reports/{reportId}",
+    "label": "Rapor sendiri",
+    "variant": "pemilik · detail terbit"
+  },
+  {
+    "id": "report-peer",
+    "route": "/creative-space/reports/{reportId}",
+    "label": "Ringkasan rapor rekan",
+    "variant": "Creative Agent · ringkasan terbit saja"
+  },
+  {
+    "id": "report-spv",
+    "route": "/creative-space/reports/{reportId}",
+    "label": "Rapor Design dalam cakupan",
+    "variant": "SPV Design · detail terbatas"
+  },
+  {
+    "id": "report-manager",
+    "route": "/creative-space/reports/{reportId}",
+    "label": "Detail rapor pengelola",
+    "variant": "Manajer / Admin · rincian dan histori"
+  },
+  {
+    "id": "report-versions",
+    "route": "/creative-space/reports/{reportId}",
+    "label": "Versi terbit dan histori",
+    "variant": "Manajer / Admin · histori penerbitan"
+  },
+  {
+    "id": "report-pdf-owner",
+    "route": "/creative-space/reports/{reportId}",
+    "label": "Pratinjau PDF",
+    "variant": "pemilik · versi terbit dan bagian berizin"
+  },
+  {
+    "id": "report-pdf-spv",
+    "route": "/creative-space/reports/{reportId}",
+    "label": "Pratinjau PDF Design",
+    "variant": "SPV · bagian dalam cakupan"
+  },
+  {
+    "id": "report-hrd-denied",
+    "route": "/creative-space/reports/{reportId}",
+    "label": "Akses rapor HRD",
+    "variant": "User + izin Assessment HRD · akses rapor tidak diberikan"
+  },
+  {
+    "id": "report-unpublished",
+    "route": "/creative-space/reports/{reportId}",
+    "label": "Rapor belum tersedia",
+    "variant": "pemilik · belum terbit"
+  },
+  {
+    "id": "report-missing",
+    "route": "/creative-space/reports/{reportId}",
+    "label": "Rapor tidak ditemukan",
+    "variant": "tujuan hilang atau akses berubah"
+  }
+]

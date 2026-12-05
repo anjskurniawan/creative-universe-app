@@ -1,0 +1,122 @@
+[
+  {
+    "id": "request-video",
+    "route": "/odcs/request/new/video",
+    "label": "Request video",
+    "variant": "Pengorder / brief baru"
+  },
+  {
+    "id": "request-validation",
+    "route": "/odcs/request/new/video",
+    "label": "Periksa brief",
+    "variant": "Pengorder / validasi"
+  },
+  {
+    "id": "production-overview",
+    "route": "/odcs/production",
+    "label": "Ringkasan produksi",
+    "variant": "Manajer / lintas produksi"
+  },
+  {
+    "id": "video-timeline",
+    "route": "/odcs/production/video",
+    "label": "Timeline akun",
+    "variant": "Manajer / prioritas dan review"
+  },
+  {
+    "id": "video-my-work",
+    "route": "/odcs/production/video",
+    "label": "Pekerjaan saya",
+    "variant": "PIC produksi / penugasan"
+  },
+  {
+    "id": "quota-inactive",
+    "route": "/odcs/production/video/quotas",
+    "label": "Kuota nonaktif",
+    "variant": "Manajer / kebijakan nonaktif"
+  },
+  {
+    "id": "quota-full",
+    "route": "/odcs/production/video/quotas",
+    "label": "Kuota penuh",
+    "variant": "Manajer / menunggu alokasi"
+  },
+  {
+    "id": "brief-approval",
+    "route": "/odcs/tasks/video/{taskId}",
+    "label": "Brief dan dua ACC",
+    "variant": "Pengorder / menunggu Manajer"
+  },
+  {
+    "id": "brief-revision",
+    "route": "/odcs/tasks/video/{taskId}",
+    "label": "Brief diperbaiki",
+    "variant": "Manajer / versi baru perlu dua ACC"
+  },
+  {
+    "id": "script-timeline",
+    "route": "/odcs/tasks/video/{taskId}",
+    "label": "Timeline dan script",
+    "variant": "Analyst / Scriptwriter"
+  },
+  {
+    "id": "storyboard",
+    "route": "/odcs/tasks/video/{taskId}",
+    "label": "Storyboard",
+    "variant": "Content Creator / PIC storyboard"
+  },
+  {
+    "id": "shooting",
+    "route": "/odcs/tasks/video/{taskId}",
+    "label": "Shooting",
+    "variant": "Creative Video / PIC shooting"
+  },
+  {
+    "id": "editing",
+    "route": "/odcs/tasks/video/{taskId}",
+    "label": "Editing",
+    "variant": "Creative Video / Editor ditugaskan"
+  },
+  {
+    "id": "manager-review",
+    "route": "/odcs/tasks/video/{taskId}",
+    "label": "Review internal",
+    "variant": "Manajer / meninjau versi"
+  },
+  {
+    "id": "manager-revision",
+    "route": "/odcs/tasks/video/{taskId}",
+    "label": "Revisi Manajer",
+    "variant": "Editor / kembali editing"
+  },
+  {
+    "id": "requester-review",
+    "route": "/odcs/tasks/video/{taskId}",
+    "label": "Review Pengorder",
+    "variant": "Pengorder / setelah ACC Manajer"
+  },
+  {
+    "id": "requester-revision",
+    "route": "/odcs/tasks/video/{taskId}",
+    "label": "Revisi Pengorder",
+    "variant": "PIC produksi / kembali shooting"
+  },
+  {
+    "id": "handoff",
+    "route": "/odcs/tasks/video/{taskId}",
+    "label": "Serah terima",
+    "variant": "Pengorder / verifikasi final"
+  },
+  {
+    "id": "publication",
+    "route": "/odcs/tasks/video/{taskId}",
+    "label": "Publikasi dan monitoring",
+    "variant": "Manajer / produksi selesai, unggahan menunggu"
+  },
+  {
+    "id": "history-cancel",
+    "route": "/odcs/tasks/video/{taskId}",
+    "label": "Riwayat dan pembatalan",
+    "variant": "Manajer / keputusan pembatalan"
+  }
+]

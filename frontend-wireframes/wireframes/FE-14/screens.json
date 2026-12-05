@@ -1,0 +1,146 @@
+[
+  {
+    "id": "retail-manager",
+    "route": "/retail",
+    "label": "Retail Store",
+    "variant": "Manajer · navigasi"
+  },
+  {
+    "id": "retail-reader",
+    "route": "/retail",
+    "label": "Retail Store",
+    "variant": "CC · akses terbatas"
+  },
+  {
+    "id": "kv-manager",
+    "route": "/retail/kv",
+    "label": "Daftar KV",
+    "variant": "Manajer · semua dalam cakupan"
+  },
+  {
+    "id": "kv-designer",
+    "route": "/retail/kv",
+    "label": "Daftar KV",
+    "variant": "Designer · ditugaskan"
+  },
+  {
+    "id": "kv-cc",
+    "route": "/retail/kv",
+    "label": "Daftar KV",
+    "variant": "CC · baca saja"
+  },
+  {
+    "id": "kv-empty",
+    "route": "/retail/kv",
+    "label": "Daftar KV",
+    "variant": "daftar kosong"
+  },
+  {
+    "id": "kv-new",
+    "route": "/retail/kv/new",
+    "label": "Buat KV",
+    "variant": "Manajer · cabang dan vendor"
+  },
+  {
+    "id": "kv-new-validation",
+    "route": "/retail/kv/new",
+    "label": "Buat KV",
+    "variant": "Manajer · validasi dan kandidat cabang"
+  },
+  {
+    "id": "kv-detail-manager",
+    "route": "/retail/kv/{kvId}",
+    "label": "Detail KV",
+    "variant": "Manajer · penugasan dan CC"
+  },
+  {
+    "id": "kv-detail-leader",
+    "route": "/retail/kv/{kvId}",
+    "label": "Detail KV",
+    "variant": "Leader berwenang · catat status"
+  },
+  {
+    "id": "kv-detail-designer",
+    "route": "/retail/kv/{kvId}",
+    "label": "Detail KV",
+    "variant": "Designer ditugaskan · unggah contoh"
+  },
+  {
+    "id": "kv-detail-cc",
+    "route": "/retail/kv/{kvId}",
+    "label": "Detail KV",
+    "variant": "CC · baca saja"
+  },
+  {
+    "id": "kv-detail-revision",
+    "route": "/retail/kv/{kvId}",
+    "label": "Detail KV",
+    "variant": "Leader · versi diganti / perbaikan"
+  },
+  {
+    "id": "branding-list",
+    "route": "/retail/branding",
+    "label": "Branding dan timeline",
+    "variant": "Manajer · ringkasan tahunan"
+  },
+  {
+    "id": "branding-reader",
+    "route": "/retail/branding",
+    "label": "Branding dan timeline",
+    "variant": "SPV / izin lihat · baca saja"
+  },
+  {
+    "id": "branding-new",
+    "route": "/retail/branding/new",
+    "label": "Buat cabang",
+    "variant": "Manajer · cabang baru"
+  },
+  {
+    "id": "branding-detail",
+    "route": "/retail/branding/{storeId}",
+    "label": "Detail cabang",
+    "variant": "Manajer · agenda dan histori"
+  },
+  {
+    "id": "branding-detail-reader",
+    "route": "/retail/branding/{storeId}",
+    "label": "Detail cabang",
+    "variant": "SPV / izin lihat · baca saja"
+  },
+  {
+    "id": "vendors-manager",
+    "route": "/retail/vendors",
+    "label": "Vendor",
+    "variant": "Manajer · referensi dan PIC tugas"
+  },
+  {
+    "id": "vendors-reader",
+    "route": "/retail/vendors",
+    "label": "Vendor",
+    "variant": "pembaca · kontak terbatas"
+  },
+  {
+    "id": "performance",
+    "route": "/retail/performance",
+    "label": "Performa KV",
+    "variant": "Manajer / SPV / izin lihat"
+  },
+  {
+    "id": "performance-empty",
+    "route": "/retail/performance",
+    "label": "Performa KV",
+    "variant": "periode tanpa data"
+  },
+  {
+    "id": "access-manager",
+    "route": "/retail/access",
+    "label": "Izin lihat Retail",
+    "variant": "Manajer · izin terpisah"
+  },
+  {
+    "id": "access-denied",
+    "route": "/retail/access",
+    "label": "Izin lihat Retail",
+    "variant": "akun tanpa wewenang"
+  }
+]

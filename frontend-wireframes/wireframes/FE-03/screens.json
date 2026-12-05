@@ -1,0 +1,110 @@
+[
+  {
+    "id": "account",
+    "route": "/account",
+    "label": "Pengaturan akun",
+    "variant": "Alias ke profil"
+  },
+  {
+    "id": "profile-user",
+    "route": "/account/profile",
+    "label": "Profil User",
+    "variant": "User Doran"
+  },
+  {
+    "id": "profile-creative",
+    "route": "/account/profile",
+    "label": "Profil Creative",
+    "variant": "Creative Doran"
+  },
+  {
+    "id": "profile-admin",
+    "route": "/account/profile",
+    "label": "Profil Admin",
+    "variant": "Admin lokal"
+  },
+  {
+    "id": "profile-photo-change",
+    "route": "/account/profile",
+    "label": "Ganti foto",
+    "variant": "Pemilik aktif · dialog contoh"
+  },
+  {
+    "id": "profile-photo-delete",
+    "route": "/account/profile",
+    "label": "Hapus foto",
+    "variant": "Pemilik aktif · dialog contoh"
+  },
+  {
+    "id": "profile-division",
+    "route": "/account/profile",
+    "label": "Pindah divisi",
+    "variant": "User · divisi aktif non-Creative"
+  },
+  {
+    "id": "security-doran",
+    "route": "/account/security",
+    "label": "Keamanan Doran",
+    "variant": "User dan Creative · petunjuk IT"
+  },
+  {
+    "id": "security-local",
+    "route": "/account/security",
+    "label": "Keamanan lokal",
+    "variant": "Admin lokal · ganti password"
+  },
+  {
+    "id": "devices-list",
+    "route": "/account/devices",
+    "label": "Perangkat",
+    "variant": "Perangkat sekarang dan lain"
+  },
+  {
+    "id": "devices-empty",
+    "route": "/account/devices",
+    "label": "Perangkat kosong",
+    "variant": "Tidak ada perangkat lain"
+  },
+  {
+    "id": "devices-error",
+    "route": "/account/devices",
+    "label": "Perangkat gagal",
+    "variant": "Gagal memuat"
+  },
+  {
+    "id": "devices-revoke-one",
+    "route": "/account/devices",
+    "label": "Cabut satu sesi",
+    "variant": "Konfirmasi contoh"
+  },
+  {
+    "id": "devices-revoke-all",
+    "route": "/account/devices",
+    "label": "Cabut semua sesi",
+    "variant": "Konfirmasi contoh"
+  },
+  {
+    "id": "activity-list",
+    "route": "/account/login-activity",
+    "label": "Aktivitas login",
+    "variant": "Histori pribadi"
+  },
+  {
+    "id": "activity-empty",
+    "route": "/account/login-activity",
+    "label": "Aktivitas kosong",
+    "variant": "Belum ada histori"
+  },
+  {
+    "id": "activity-error",
+    "route": "/account/login-activity",
+    "label": "Aktivitas gagal",
+    "variant": "Gagal memuat"
+  },
+  {
+    "id": "preferences",
+    "route": "/account/preferences",
+    "label": "Preferensi",
+    "variant": "Pilihan tampilan placeholder"
+  }
+]

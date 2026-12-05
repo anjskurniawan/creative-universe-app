@@ -1,0 +1,128 @@
+[
+  {
+    "id": "odcs-user",
+    "route": "/odcs",
+    "label": "ODCS · Pengorder",
+    "variant": "User / Request"
+  },
+  {
+    "id": "odcs-admin",
+    "route": "/odcs",
+    "label": "ODCS · Admin",
+    "variant": "Admin / tiga tampilan"
+  },
+  {
+    "id": "odcs-manager",
+    "route": "/odcs",
+    "label": "ODCS · Manajer",
+    "variant": "Manajer / tiga tampilan"
+  },
+  {
+    "id": "odcs-spv",
+    "route": "/odcs",
+    "label": "ODCS · SPV",
+    "variant": "SPV / Request dan Design"
+  },
+  {
+    "id": "odcs-spv-denied",
+    "route": "/odcs",
+    "label": "Produksi ditolak",
+    "variant": "SPV / akses langsung ditolak"
+  },
+  {
+    "id": "request-active",
+    "route": "/odcs/request",
+    "label": "Request saya",
+    "variant": "Pengorder / aktif"
+  },
+  {
+    "id": "request-drafts",
+    "route": "/odcs/request",
+    "label": "Draft request",
+    "variant": "Pengorder / draft"
+  },
+  {
+    "id": "request-history",
+    "route": "/odcs/request",
+    "label": "Riwayat request",
+    "variant": "Pengorder / selesai dan batal"
+  },
+  {
+    "id": "request-action",
+    "route": "/odcs/request",
+    "label": "Perlu tindakan",
+    "variant": "Pengorder / rating tertunda"
+  },
+  {
+    "id": "request-empty",
+    "route": "/odcs/request",
+    "label": "Request kosong",
+    "variant": "Pengorder / belum ada request"
+  },
+  {
+    "id": "request-new",
+    "route": "/odcs/request/new",
+    "label": "Jenis pekerjaan",
+    "variant": "Pengorder / pilih jenis"
+  },
+  {
+    "id": "design-category",
+    "route": "/odcs/request/new/design",
+    "label": "Kategori Design",
+    "variant": "Langkah 2 / kategori"
+  },
+  {
+    "id": "design-candidates",
+    "route": "/odcs/request/new/design",
+    "label": "Pilih Designer",
+    "variant": "Langkah 3 / kandidat cocok"
+  },
+  {
+    "id": "design-limited",
+    "route": "/odcs/request/new/design",
+    "label": "Kandidat terbatas",
+    "variant": "Langkah 3 / satu kandidat dan kapasitas terbatas"
+  },
+  {
+    "id": "design-no-candidate",
+    "route": "/odcs/request/new/design",
+    "label": "Kandidat kosong",
+    "variant": "Langkah 3 / tidak ada yang cocok"
+  },
+  {
+    "id": "design-brief-auto",
+    "route": "/odcs/request/new/design",
+    "label": "Brief dan deadline otomatis",
+    "variant": "Langkah 4 / otomatis"
+  },
+  {
+    "id": "design-brief-manual",
+    "route": "/odcs/request/new/design",
+    "label": "Deadline manual",
+    "variant": "Langkah 4 / tanggal tidak layak"
+  },
+  {
+    "id": "design-brief-error",
+    "route": "/odcs/request/new/design",
+    "label": "Validasi brief",
+    "variant": "Langkah 4 / validasi dan isian dipertahankan"
+  },
+  {
+    "id": "design-draft",
+    "route": "/odcs/request/new/design",
+    "label": "Lanjutkan draft",
+    "variant": "Langkah 4 / pulihkan dan edit draft"
+  },
+  {
+    "id": "design-review",
+    "route": "/odcs/request/new/design",
+    "label": "Periksa dan kirim",
+    "variant": "Langkah 5 / review"
+  },
+  {
+    "id": "design-rating-block",
+    "route": "/odcs/request/new/design",
+    "label": "Rating menghalangi kirim",
+    "variant": "Langkah 5 / rating wajib tertunda"
+  }
+]

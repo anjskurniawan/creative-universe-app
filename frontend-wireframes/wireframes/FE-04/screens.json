@@ -1,0 +1,146 @@
+[
+  {
+    "id": "inbox-creative",
+    "route": "/messages",
+    "label": "Kotak masuk",
+    "variant": "Creative · semua percakapan"
+  },
+  {
+    "id": "inbox-user",
+    "route": "/messages",
+    "label": "Kotak masuk User",
+    "variant": "Non-Creative · hanya membalas"
+  },
+  {
+    "id": "inbox-filter",
+    "route": "/messages",
+    "label": "Filter grup",
+    "variant": "Creative · Grup Design"
+  },
+  {
+    "id": "inbox-direct",
+    "route": "/messages",
+    "label": "Filter langsung",
+    "variant": "Creative · percakapan langsung"
+  },
+  {
+    "id": "inbox-ticket",
+    "route": "/messages",
+    "label": "Filter tiket",
+    "variant": "Creative · percakapan tiket"
+  },
+  {
+    "id": "inbox-archive",
+    "route": "/messages",
+    "label": "Arsip",
+    "variant": "Creative · percakapan langsung diarsipkan"
+  },
+  {
+    "id": "inbox-empty",
+    "route": "/messages",
+    "label": "Hasil kosong",
+    "variant": "Pencarian tidak menemukan percakapan"
+  },
+  {
+    "id": "chat-new",
+    "route": "/messages",
+    "label": "Chat baru",
+    "variant": "Creative · cari kontak yang diizinkan"
+  },
+  {
+    "id": "navbar-panels",
+    "route": "/messages",
+    "label": "Panel navbar",
+    "variant": "Ringkasan Messages dan Notifikasi"
+  },
+  {
+    "id": "thread-direct",
+    "route": "/messages/{threadId}",
+    "label": "Percakapan langsung",
+    "variant": "Non-Creative · membalas"
+  },
+  {
+    "id": "thread-design",
+    "route": "/messages/{threadId}",
+    "label": "Grup task Design",
+    "variant": "Designer atau Pengorder · dapat mengirim"
+  },
+  {
+    "id": "thread-supervisor",
+    "route": "/messages/{threadId}",
+    "label": "Pengawas grup",
+    "variant": "Leader pengawas · baca saja"
+  },
+  {
+    "id": "thread-ticket-active",
+    "route": "/messages/{threadId}",
+    "label": "Thread tiket aktif",
+    "variant": "Pelapor · tiket aktif"
+  },
+  {
+    "id": "thread-ticket-done",
+    "route": "/messages/{threadId}",
+    "label": "Thread tiket selesai",
+    "variant": "Pelapor · baca saja"
+  },
+  {
+    "id": "thread-failed",
+    "route": "/messages/{threadId}",
+    "label": "Gagal mengirim",
+    "variant": "Peserta · draft dipertahankan"
+  },
+  {
+    "id": "thread-sending",
+    "route": "/messages/{threadId}",
+    "label": "Sedang mengirim",
+    "variant": "Peserta · pengiriman tertunda"
+  },
+  {
+    "id": "thread-details",
+    "route": "/messages/{threadId}",
+    "label": "Peserta dan media",
+    "variant": "Peserta grup · detail dan lampiran"
+  },
+  {
+    "id": "thread-archived",
+    "route": "/messages/{threadId}",
+    "label": "Percakapan diarsipkan",
+    "variant": "Pemilik percakapan langsung · buka kembali"
+  },
+  {
+    "id": "notifications-all",
+    "route": "/notifications",
+    "label": "Semua notifikasi",
+    "variant": "Semua · baca dan belum dibaca"
+  },
+  {
+    "id": "notifications-unread",
+    "route": "/notifications",
+    "label": "Belum dibaca",
+    "variant": "Filter belum dibaca"
+  },
+  {
+    "id": "notifications-empty",
+    "route": "/notifications",
+    "label": "Notifikasi kosong",
+    "variant": "Belum dibaca · kosong"
+  },
+  {
+    "id": "destination-permitted",
+    "route": "/notifications",
+    "label": "Tujuan berizin",
+    "variant": "Deep link · detail task kanonis"
+  },
+  {
+    "id": "destination-denied",
+    "route": "/notifications",
+    "label": "Izin berubah",
+    "variant": "Deep link · akses hilang"
+  },
+  {
+    "id": "destination-missing",
+    "route": "/notifications",
+    "label": "Tujuan tidak tersedia",
+    "variant": "Deep link · objek hilang"
+  }
+]

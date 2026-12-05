@@ -1,0 +1,98 @@
+[
+  {
+    "id": "admin-overview",
+    "route": "/admin",
+    "label": "Ringkasan Admin",
+    "variant": "Admin · ringkasan contoh"
+  },
+  {
+    "id": "admin-overview-states",
+    "route": "/admin",
+    "label": "Ringkasan tidak lengkap",
+    "variant": "Admin · stale dan gagal"
+  },
+  {
+    "id": "admin-activity",
+    "route": "/admin/activity",
+    "label": "Aktivitas Admin",
+    "variant": "Admin · daftar dan filter"
+  },
+  {
+    "id": "admin-activity-detail",
+    "route": "/admin/activity",
+    "label": "Detail audit",
+    "variant": "Admin · log tersamarkan"
+  },
+  {
+    "id": "admin-activity-empty",
+    "route": "/admin/activity",
+    "label": "Aktivitas kosong",
+    "variant": "Admin · tidak ada hasil"
+  },
+  {
+    "id": "admin-accounts",
+    "route": "/admin/accounts",
+    "label": "Direktori akun",
+    "variant": "Admin · daftar dan filter"
+  },
+  {
+    "id": "admin-accounts-empty",
+    "route": "/admin/accounts",
+    "label": "Direktori kosong",
+    "variant": "Admin · tidak ada hasil"
+  },
+  {
+    "id": "admin-account-user",
+    "route": "/admin/accounts/{accountId}",
+    "label": "Detail User",
+    "variant": "Admin · User Doran dan izin HRD"
+  },
+  {
+    "id": "admin-account-creative",
+    "route": "/admin/accounts/{accountId}",
+    "label": "Detail Creative",
+    "variant": "Admin · Creative aktif"
+  },
+  {
+    "id": "admin-account-local",
+    "route": "/admin/accounts/{accountId}",
+    "label": "Detail Admin lokal",
+    "variant": "Admin · akun lokal lain"
+  },
+  {
+    "id": "admin-account-actions",
+    "route": "/admin/accounts/{accountId}",
+    "label": "Kelola akun",
+    "variant": "Admin · konfirmasi target dan dampak"
+  },
+  {
+    "id": "admin-account-protected",
+    "route": "/admin/accounts/{accountId}",
+    "label": "Akun terlindungi",
+    "variant": "Admin · diri sendiri / Admin terakhir"
+  },
+  {
+    "id": "admin-account-resigned",
+    "route": "/admin/accounts/{accountId}",
+    "label": "Reaktivasi akun",
+    "variant": "Admin · mantan Manajer"
+  },
+  {
+    "id": "admin-operations",
+    "route": "/admin/operations",
+    "label": "Operasional",
+    "variant": "Admin · status belum dicek"
+  },
+  {
+    "id": "admin-operations-results",
+    "route": "/admin/operations",
+    "label": "Hasil pemeriksaan",
+    "variant": "Admin · stale dan gagal"
+  },
+  {
+    "id": "admin-operations-maintenance",
+    "route": "/admin/operations",
+    "label": "Maintenance",
+    "variant": "Admin · konfirmasi dan pemulihan"
+  }
+]

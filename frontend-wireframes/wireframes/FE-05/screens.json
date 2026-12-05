@@ -1,0 +1,140 @@
+[
+  {
+    "id": "help-guide",
+    "route": "/help",
+    "label": "Panduan bantuan",
+    "variant": "Pelapor · panduan dan kontak"
+  },
+  {
+    "id": "tickets-active",
+    "route": "/help/tickets",
+    "label": "Tiket saya",
+    "variant": "Pelapor · aktif dan pencarian"
+  },
+  {
+    "id": "tickets-done",
+    "route": "/help/tickets",
+    "label": "Tiket selesai",
+    "variant": "Pelapor · arsip dan hasil"
+  },
+  {
+    "id": "tickets-empty",
+    "route": "/help/tickets",
+    "label": "Tidak ada hasil",
+    "variant": "Pelapor · pencarian kosong"
+  },
+  {
+    "id": "ticket-new",
+    "route": "/help/tickets/new",
+    "label": "Buat laporan",
+    "variant": "Pelapor · formulir kosong"
+  },
+  {
+    "id": "ticket-new-error",
+    "route": "/help/tickets/new",
+    "label": "Validasi laporan",
+    "variant": "Pelapor · isian belum lengkap atau gagal"
+  },
+  {
+    "id": "ticket-submitted",
+    "route": "/help/tickets/{ticketId}",
+    "label": "Tiket masuk",
+    "variant": "Pelapor · masuk / belum diambil"
+  },
+  {
+    "id": "ticket-processing",
+    "route": "/help/tickets/{ticketId}",
+    "label": "Tiket diproses",
+    "variant": "Pelapor · diproses"
+  },
+  {
+    "id": "ticket-waiting",
+    "route": "/help/tickets/{ticketId}",
+    "label": "Menunggu informasi",
+    "variant": "Pelapor · diminta informasi"
+  },
+  {
+    "id": "ticket-replied",
+    "route": "/help/tickets/{ticketId}",
+    "label": "Informasi sudah dibalas",
+    "variant": "Pelapor · menunggu petugas melanjutkan"
+  },
+  {
+    "id": "ticket-done",
+    "route": "/help/tickets/{ticketId}",
+    "label": "Tiket selesai",
+    "variant": "Pelapor · hasil dan thread baca saja"
+  },
+  {
+    "id": "queue-shared",
+    "route": "/help/queue",
+    "label": "Antrean bersama",
+    "variant": "Admin / Manajer / SPV · tiket biasa bersama"
+  },
+  {
+    "id": "queue-admin-login",
+    "route": "/help/queue",
+    "label": "Login baru",
+    "variant": "Admin · laporan login masuk"
+  },
+  {
+    "id": "queue-assigned",
+    "route": "/help/queue",
+    "label": "Penugasan saya",
+    "variant": "Manajer / SPV · tiket sendiri termasuk login dialihkan"
+  },
+  {
+    "id": "queue-archive",
+    "route": "/help/queue",
+    "label": "Arsip antrean",
+    "variant": "Admin / petugas berwenang · selesai"
+  },
+  {
+    "id": "staff-new",
+    "route": "/help/queue/{ticketId}",
+    "label": "Detail masuk",
+    "variant": "Petugas berwenang selain pelapor · tiket biasa"
+  },
+  {
+    "id": "staff-conflict",
+    "route": "/help/queue/{ticketId}",
+    "label": "Konflik penugasan",
+    "variant": "Petugas · tiket sudah diambil"
+  },
+  {
+    "id": "staff-waiting",
+    "route": "/help/queue/{ticketId}",
+    "label": "Tindak lanjut tiket",
+    "variant": "Penanggung jawab · menunggu informasi / balasan masuk"
+  },
+  {
+    "id": "staff-transfer",
+    "route": "/help/queue/{ticketId}",
+    "label": "Pengalihan tiket",
+    "variant": "Penanggung jawab / Admin · permintaan dan penetapan"
+  },
+  {
+    "id": "staff-complete",
+    "route": "/help/queue/{ticketId}",
+    "label": "Selesaikan tiket",
+    "variant": "Penanggung jawab · ringkasan hasil"
+  },
+  {
+    "id": "staff-reopen",
+    "route": "/help/queue/{ticketId}",
+    "label": "Buka ulang tiket",
+    "variant": "Admin · selesai / kendala yang sama"
+  },
+  {
+    "id": "staff-login-admin",
+    "route": "/help/queue/{ticketId}",
+    "label": "Detail login baru",
+    "variant": "Admin · laporan tanpa sesi"
+  },
+  {
+    "id": "staff-login-assigned",
+    "route": "/help/queue/{ticketId}",
+    "label": "Detail login dialihkan",
+    "variant": "Manajer / SPV · petugas aktif yang ditunjuk"
+  }
+]

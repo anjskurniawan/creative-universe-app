@@ -1,0 +1,152 @@
+[
+  {
+    "id": "design-home",
+    "route": "/odcs/design",
+    "label": "Workspace Design",
+    "variant": "Designer ditugaskan"
+  },
+  {
+    "id": "design-leader",
+    "route": "/odcs/design",
+    "label": "Workspace pengawas",
+    "variant": "SPV / Manajer"
+  },
+  {
+    "id": "tasks-queue",
+    "route": "/odcs/design/tasks",
+    "label": "Antrean Design",
+    "variant": "Designer · Q1–Q4"
+  },
+  {
+    "id": "tasks-supervisor",
+    "route": "/odcs/design/tasks",
+    "label": "Antrean tim",
+    "variant": "SPV / Manajer · cakupan pengawas"
+  },
+  {
+    "id": "tasks-empty",
+    "route": "/odcs/design/tasks",
+    "label": "Antrean kosong",
+    "variant": "Designer · kosong"
+  },
+  {
+    "id": "reviews-leader",
+    "route": "/odcs/design/reviews",
+    "label": "Antrean review",
+    "variant": "SPV / Manajer pengganti"
+  },
+  {
+    "id": "reviews-designer",
+    "route": "/odcs/design/reviews",
+    "label": "Pemeriksaan brief",
+    "variant": "Designer ditugaskan"
+  },
+  {
+    "id": "big-project-new",
+    "route": "/odcs/design/big-projects/new",
+    "label": "Big Project baru",
+    "variant": "SPV / Manajer"
+  },
+  {
+    "id": "external-new",
+    "route": "/odcs/design/external/new",
+    "label": "Task client eksternal",
+    "variant": "Designer dengan izin kategori eksternal"
+  },
+  {
+    "id": "detail-info",
+    "route": "/odcs/tasks/design/{taskId}",
+    "label": "Info task",
+    "variant": "Designer ditugaskan · aktif"
+  },
+  {
+    "id": "detail-brief-designer",
+    "route": "/odcs/tasks/design/{taskId}",
+    "label": "Brief task",
+    "variant": "Designer ditugaskan · pemeriksaan"
+  },
+  {
+    "id": "detail-brief-order",
+    "route": "/odcs/tasks/design/{taskId}",
+    "label": "Brief dikembalikan",
+    "variant": "Pengorder · perbaikan sebelum ACC"
+  },
+  {
+    "id": "detail-output",
+    "route": "/odcs/tasks/design/{taskId}",
+    "label": "Output dan versi",
+    "variant": "Designer / pengawas · internal"
+  },
+  {
+    "id": "detail-review-internal",
+    "route": "/odcs/tasks/design/{taskId}",
+    "label": "Review internal",
+    "variant": "SPV / Manajer pengganti"
+  },
+  {
+    "id": "detail-review-order",
+    "route": "/odcs/tasks/design/{taskId}",
+    "label": "Review Pengorder",
+    "variant": "Pengorder · versi lolos internal"
+  },
+  {
+    "id": "detail-revisi",
+    "route": "/odcs/tasks/design/{taskId}",
+    "label": "Revisi task",
+    "variant": "Designer · internal dan Pengorder"
+  },
+  {
+    "id": "detail-diskusi",
+    "route": "/odcs/tasks/design/{taskId}",
+    "label": "Diskusi task",
+    "variant": "Pengawas · baca saja"
+  },
+  {
+    "id": "detail-discussion-participant",
+    "route": "/odcs/tasks/design/{taskId}",
+    "label": "Diskusi task",
+    "variant": "Pengorder / Designer ditugaskan"
+  },
+  {
+    "id": "detail-audit",
+    "route": "/odcs/tasks/design/{taskId}",
+    "label": "Audit waktu",
+    "variant": "Designer · jeda / interupsi / reassign"
+  },
+  {
+    "id": "detail-riwayat",
+    "route": "/odcs/tasks/design/{taskId}",
+    "label": "Riwayat task",
+    "variant": "Pengawas · histori"
+  },
+  {
+    "id": "detail-aksi",
+    "route": "/odcs/tasks/design/{taskId}",
+    "label": "Aksi task",
+    "variant": "Designer sendiri · dalam pengerjaan"
+  },
+  {
+    "id": "detail-other-designer",
+    "route": "/odcs/tasks/design/{taskId}",
+    "label": "Aksi task",
+    "variant": "Designer asing · bukan pelaksana"
+  },
+  {
+    "id": "detail-urgent",
+    "route": "/odcs/tasks/design/{taskId}",
+    "label": "Urgent dan interupsi",
+    "variant": "SPV / Manajer · keputusan"
+  },
+  {
+    "id": "detail-request-actions",
+    "route": "/odcs/tasks/design/{taskId}",
+    "label": "Permintaan perubahan",
+    "variant": "Pengorder · task setelah ACC"
+  },
+  {
+    "id": "detail-handoff",
+    "route": "/odcs/tasks/design/{taskId}",
+    "label": "Serah terima dan rating",
+    "variant": "Pengorder · selesai / rating tertunda"
+  }
+]

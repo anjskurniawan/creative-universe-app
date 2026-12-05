@@ -1,0 +1,74 @@
+[
+  {
+    "id": "request-photo",
+    "route": "/odcs/request/new/photo",
+    "label": "Request Foto",
+    "variant": "Pengorder · isi brief"
+  },
+  {
+    "id": "photo-queue",
+    "route": "/odcs/production/photo",
+    "label": "Antrean Foto",
+    "variant": "PIC · pekerjaan ditugaskan"
+  },
+  {
+    "id": "photo-queue-empty",
+    "route": "/odcs/production/photo",
+    "label": "Antrean kosong",
+    "variant": "PIC · tanpa hasil"
+  },
+  {
+    "id": "calendar-agenda",
+    "route": "/odcs/production/calendar",
+    "label": "Kalender produksi",
+    "variant": "PIC · Foto dan Video"
+  },
+  {
+    "id": "agenda-detail",
+    "route": "/odcs/production/calendar/{agendaId}",
+    "label": "Detail agenda",
+    "variant": "PIC · sesi bersama"
+  },
+  {
+    "id": "photo-brief",
+    "route": "/odcs/tasks/photo/{taskId}",
+    "label": "Brief Foto",
+    "variant": "Pengorder · kebutuhan"
+  },
+  {
+    "id": "photo-moodboard-review",
+    "route": "/odcs/tasks/photo/{taskId}",
+    "label": "Review moodboard",
+    "variant": "Pengorder · menunggu ACC"
+  },
+  {
+    "id": "photo-moodboard-revision",
+    "route": "/odcs/tasks/photo/{taskId}",
+    "label": "Revisi moodboard",
+    "variant": "PIC · feedback dan versi"
+  },
+  {
+    "id": "photo-schedule",
+    "route": "/odcs/tasks/photo/{taskId}",
+    "label": "Jadwal Foto",
+    "variant": "PIC · ACC diterima"
+  },
+  {
+    "id": "photo-progress",
+    "route": "/odcs/tasks/photo/{taskId}",
+    "label": "Progres Foto",
+    "variant": "PIC · sesi dan pengolahan"
+  },
+  {
+    "id": "photo-handover",
+    "route": "/odcs/tasks/photo/{taskId}",
+    "label": "Hasil Foto",
+    "variant": "Pengorder · konfirmasi penerimaan"
+  },
+  {
+    "id": "photo-history",
+    "route": "/odcs/tasks/photo/{taskId}",
+    "label": "Histori Foto",
+    "variant": "Manajer · riwayat dan penugasan"
+  }
+]
