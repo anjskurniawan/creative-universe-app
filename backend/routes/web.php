@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Auth\DevelopmentAdminController;
 use App\Http\Controllers\Auth\DoranFixtureLoginController;
 use App\Http\Controllers\Auth\FixtureOnboardingController;
 use App\Http\Controllers\Auth\FixturePortalController;
@@ -13,10 +14,25 @@ use App\Http\Controllers\FixtureOperationsController;
 use App\Http\Controllers\FixturePhotoController;
 use App\Http\Controllers\FixtureSupportController;
 use App\Http\Controllers\FixtureVideoController;
+use App\Http\Middleware\RequireDevelopmentAdmin;
 use App\Http\Middleware\RequireLocalPortalFixture;
 use Illuminate\Support\Facades\Route;
 
-// No credential provisioning or unapproved production session policy is enabled.
+Route::prefix('api/dev/admin')->name('dev.admin.')->middleware(RequireDevelopmentAdmin::class)
+    ->controller(DevelopmentAdminController::class)->group(function () {
+        Route::get('csrf', 'csrf');
+        Route::post('login', 'login')->middleware('throttle:5,1');
+        Route::get('home', 'home')->name('home');
+        Route::get('profile', 'profile');
+        Route::patch('profile', 'updateProfile');
+        Route::post('password', 'changePassword')->middleware('throttle:5,1');
+        Route::get('history', 'history');
+        Route::get('devices', 'deviceIndex');
+        Route::delete('devices/{device}', 'deviceRevoke')->whereNumber('device');
+        Route::post('logout', 'logout')->name('logout');
+    });
+
+// Fixture routes retain their separate testing-only gate.
 Route::post('api/auth/doran/login', DoranFixtureLoginController::class)
     ->middleware([RequireLocalPortalFixture::class, 'throttle:20,1']);
 

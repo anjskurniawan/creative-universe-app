@@ -40,7 +40,7 @@ class LocalPortalSessionController
         }
 
         $token = bin2hex(random_bytes(32));
-        $device = $this->devices->reserve($user->id, $token, $input['device_label'] ?? 'Browser', $input['replace_device_id'] ?? null);
+        $device = $this->devices->reserve($user->id, $token, $input['device_label'] ?? 'Browser', $input['replace_device_id'] ?? null, [$identity->id, $identity->password_hash]);
         if ($device === null) {
             $this->devices->audit('slots_full', $user->id);
 
