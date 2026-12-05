@@ -31,6 +31,8 @@ class DevelopmentAdminController
         $input = $request->validate([
             'username' => ['required', 'string', 'regex:'.DevelopmentAdminIdentity::USERNAME_PATTERN],
             'password' => ['required', 'string', 'max:72'],
+            'device_label' => ['sometimes', 'required', 'string', 'max:80'],
+            'replace_device_id' => ['sometimes', 'required', 'integer', 'min:1'],
         ]);
         $identity = $identities->find($input['username']);
         try {
@@ -47,12 +49,22 @@ class DevelopmentAdminController
         }
 
         $token = bin2hex(random_bytes(32));
-        $device = $this->devices->reserve($user->id, $token, 'Development browser', null, [$identity->id, $identity->password_hash]);
-        abort_if($device === null, 409, 'Device limit reached.');
+        $device = $this->devices->reserve(
+            $user->id,
+            $token,
+            $input['device_label'] ?? 'Development browser',
+            $input['replace_device_id'] ?? null,
+            [$identity->id, $identity->password_hash],
+        );
+        if ($device === null) {
+            $this->devices->audit('dev_slots_full', $user->id);
+
+            return response()->json(['code' => 'device_limit', 'devices' => $this->devices->devices($user->id)], 409);
+        }
         Auth::guard('web')->login($user);
         $request->session()->put(self::TOKEN, $token);
 
-        return response()->json(['role' => 'admin', 'home' => route('dev.admin.home', absolute: false)]);
+        return response()->json(['role' => 'admin', 'home' => route('dev.admin.home', absolute: false), 'device_id' => $device]);
     }
 
     public function home(Request $request): JsonResponse
@@ -63,7 +75,10 @@ class DevelopmentAdminController
             'name' => $user->name,
             'role' => 'admin',
             'environment' => 'development',
-            'actions' => ['logout' => ['method' => 'POST', 'path' => route('dev.admin.logout', absolute: false)]],
+            'actions' => [
+                'logout' => ['method' => 'POST', 'path' => route('dev.admin.logout', absolute: false)],
+                'logout_all' => ['method' => 'POST', 'path' => route('dev.admin.logout-all', absolute: false)],
+            ],
         ]);
     }
 
@@ -168,6 +183,21 @@ class DevelopmentAdminController
         if ($device !== null) {
             $this->devices->revoke($user->id, $device);
         }
+        $this->forget($request);
+
+        return response()->noContent();
+    }
+
+    public function logoutAll(Request $request): Response
+    {
+        [$user, $token] = $this->principal($request);
+        $request->validate(['confirm' => ['required', 'accepted']]);
+        DB::transaction(function () use ($user, $token) {
+            abort_if($this->devices->touch($user->id, $token) === null, 401);
+            abort_unless($this->devices->role($user->id) === 'admin', 403);
+            $this->devices->revoke($user->id);
+            $this->devices->audit('dev_logout_all', $user->id);
+        }, 3);
         $this->forget($request);
 
         return response()->noContent();

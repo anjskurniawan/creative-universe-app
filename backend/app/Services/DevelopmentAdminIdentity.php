@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -40,12 +41,10 @@ class DevelopmentAdminIdentity
         }, 3);
     }
 
-    public function changePassword(int $user, int $device, string $currentPassword, string $newPassword): void
+    public function changePassword(int $user, int $device, #[\SensitiveParameter] string $currentPassword, #[\SensitiveParameter] string $newPassword): void
     {
-        $identities = DB::table('auth_identities')->where('user_id', $user)->limit(2)->get();
-        $identity = $identities->first();
-        abort_unless($identities->count() === 1 && $identity->provider === 'local'
-            && $identity->provider_subject === $this->subject($identity->username), 403);
+        $identity = $this->soleDevelopmentIdentity($user);
+        abort_if($identity === null, 403);
 
         try {
             $valid = Hash::check($currentPassword, $identity->password_hash);
@@ -69,9 +68,51 @@ class DevelopmentAdminIdentity
                 && ! DB::table('auth_identities')->where('user_id', $user)->where('id', '!=', $identity->id)->exists(), 403);
             abort_unless($this->devices->isActive($user, $device), 401);
 
-            $this->devices->revoke($user);
-            $this->devices->audit('dev_password_changed', $user);
+            $this->revokeCredentials($user, 'dev_password_changed');
         }, 3);
+    }
+
+    public function recoverLastAdmin(int $user, #[\SensitiveParameter] string $password): bool
+    {
+        $hash = Hash::make($password);
+
+        return DB::transaction(function () use ($user, $hash): bool {
+            // Serialize the eligibility check with provisioning, role updates and session reservation.
+            DB::table('users')->where('id', $user)->update(['id' => $user]);
+            $admins = DB::table('user_roles')->where('role', 'admin')->where('access_enabled', true)
+                ->whereExists(DB::table('auth_identities')->whereColumn('user_id', 'user_roles.user_id')->where('provider', 'local'))
+                ->limit(2)->pluck('user_id');
+            if ($admins->count() !== 1 || (int) $admins->first() !== $user) {
+                return false;
+            }
+            $identity = $this->soleDevelopmentIdentity($user);
+            if ($identity === null) {
+                return false;
+            }
+
+            DB::table('auth_identities')->where('id', $identity->id)->update(['password_hash' => $hash]);
+            $this->revokeCredentials($user, 'dev_password_recovered');
+
+            return true;
+        }, 3);
+    }
+
+    private function soleDevelopmentIdentity(int $user): ?object
+    {
+        $identities = DB::table('auth_identities')->where('user_id', $user)->limit(2)->get();
+        $identity = $identities->first();
+
+        return $identities->count() === 1 && $identity->provider === 'local'
+            && $identity->provider_subject === $this->subject($identity->username) ? $identity : null;
+    }
+
+    private function revokeCredentials(int $user, string $event): void
+    {
+        $this->devices->revoke($user);
+        DB::table('personal_access_tokens')
+            ->where('tokenable_type', (new User)->getMorphClass())->where('tokenable_id', $user)->delete();
+        DB::table('users')->where('id', $user)->update(['remember_token' => null]);
+        $this->devices->audit($event, $user);
     }
 
     private function subject(string $username): string

@@ -45,3 +45,36 @@ Artisan::command('dev:provision-admin {username}', function (DevelopmentAdminIde
 
     return 0;
 })->purpose('Provision an Admin account only in opted-in local SQLite development');
+
+Artisan::command('dev:recover-last-admin {id}', function (DevelopmentAdminIdentity $identities) {
+    if (! RequireDevelopmentAdmin::enabled() || config('app.development_password_change') !== true || app()->isDownForMaintenance()) {
+        $this->error('Development Admin recovery is disabled.');
+
+        return 1;
+    }
+
+    $id = filter_var($this->argument('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($id === false || ! $this->confirm("Recover development Admin account {$id}?", false)) {
+        $this->error('Recovery cancelled.');
+
+        return 1;
+    }
+
+    $password = $this->secret('New password', false);
+    $confirmation = $this->secret('Confirm new password', false);
+    if (! is_string($password) || strlen($password) < 12 || strlen($password) > 72
+        || str_contains($password, "\0") || $password !== $confirmation) {
+        $this->error('Passwords must match and have 12-72 bytes without NUL bytes.');
+
+        return 1;
+    }
+    if (! $identities->recoverLastAdmin($id, $password)) {
+        $this->error('The target must be the only active local Admin and have only its development identity.');
+
+        return 1;
+    }
+
+    $this->info('Development Admin password recovered. Sign in again.');
+
+    return 0;
+})->purpose('Recover the last active Admin only in opted-in local SQLite development');

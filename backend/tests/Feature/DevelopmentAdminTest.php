@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use App\Services\PortalDeviceSessions;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -75,6 +76,91 @@ class DevelopmentAdminTest extends TestCase
         $this->assertTrue(Hash::check(self::PASSWORD, DB::table('auth_identities')->where('provider', 'local')->value('password_hash')));
         $this->assertDatabaseMissing('auth_audit_events', ['reason_code' => 'dev_password_changed']);
         $this->getJson('/api/dev/admin/home')->assertOk();
+    }
+
+    public function test_development_admin_can_replace_one_device_and_confirm_logout_all(): void
+    {
+        $this->app->instance('env', 'local');
+        config(['app.development_admin' => true, 'session.driver' => 'database', 'app.key' => 'base64:'.base64_encode(random_bytes(32))]);
+        $this->artisan('dev:provision-admin sample-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
+        $this->artisan('dev:provision-admin other-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
+        $this->withoutMiddleware(PreventRequestForgery::class);
+        $account = DB::table('auth_identities')->where('username', 'sample-admin')->value('user_id');
+        $other = DB::table('auth_identities')->where('username', 'other-admin')->value('user_id');
+        $devices = app(PortalDeviceSessions::class);
+        $keep = $devices->reserve($account, 'keep', 'Keep browser', null);
+        $replace = $devices->reserve($account, 'replace', 'Replace browser', null);
+        $devices->reserve($account, 'third', 'Third browser', null);
+        $devices->reserve($account, 'fourth', 'Fourth browser', null);
+        $foreign = $devices->reserve($other, 'foreign', 'Foreign browser', null);
+        $login = ['username' => 'sample-admin', 'password' => self::PASSWORD, 'device_label' => 'Fifth browser'];
+
+        $this->postJson('/api/dev/admin/login', $login + ['replace_device_id' => $foreign])->assertNotFound();
+        $this->postJson('/api/dev/admin/login', $login)->assertConflict()
+            ->assertJsonPath('code', 'device_limit')->assertJsonCount(4, 'devices')
+            ->assertJsonPath('devices.1.device_label', 'Replace browser')->assertJsonStructure(['devices' => [['last_activity_at']]]);
+        $this->getJson('/api/dev/admin/home')->assertUnauthorized();
+        $this->assertSame($replace, $devices->touch($account, 'replace'));
+        $current = $this->postJson('/api/dev/admin/login', $login + ['replace_device_id' => $replace])->assertOk()->json('device_id');
+        $this->assertNull($devices->touch($account, 'replace'));
+        $this->assertSame($keep, $devices->touch($account, 'keep'));
+        $this->getJson('/api/dev/admin/devices')->assertOk()->assertJsonPath('current_device_id', $current)
+            ->assertJsonCount(4, 'devices')->assertJsonPath('devices.3.device_label', 'Fifth browser');
+
+        $this->postJson('/api/dev/admin/logout-all', ['confirm' => false])->assertUnprocessable();
+        $this->getJson('/api/dev/admin/home')->assertOk();
+        $this->postJson('/api/dev/admin/logout-all', ['confirm' => true])->assertNoContent();
+        $this->getJson('/api/dev/admin/home')->assertUnauthorized();
+        $this->assertCount(0, $devices->devices($account));
+        $this->assertSame($foreign, $devices->touch($other, 'foreign'));
+        $this->assertDatabaseHas('auth_audit_events', ['reason_code' => 'dev_logout_all', 'user_id' => $account]);
+    }
+
+    public function test_cli_recovery_requires_opt_in_and_the_sole_active_development_admin(): void
+    {
+        $this->app->instance('env', 'local');
+        config(['app.development_admin' => true, 'session.driver' => 'database', 'app.key' => 'base64:'.base64_encode(random_bytes(32))]);
+        $this->artisan('dev:provision-admin sample-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
+        $this->artisan('dev:provision-admin other-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
+        $account = DB::table('auth_identities')->where('username', 'sample-admin')->value('user_id');
+        $other = DB::table('auth_identities')->where('username', 'other-admin')->value('user_id');
+        $password = 'synthetic-recovery-password';
+
+        $this->artisan("dev:recover-last-admin $account")->assertFailed();
+        config(['app.development_password_change' => true]);
+        $this->artisan("dev:recover-last-admin $account")
+            ->expectsConfirmation("Recover development Admin account $account?", 'no')->assertFailed();
+        $this->artisan("dev:recover-last-admin $account")
+            ->expectsConfirmation("Recover development Admin account $account?", 'yes')
+            ->expectsQuestion('New password', $password)->expectsQuestion('Confirm new password', 'mismatch')->assertFailed();
+        $this->artisan("dev:recover-last-admin $account")
+            ->expectsConfirmation("Recover development Admin account $account?", 'yes')
+            ->expectsQuestion('New password', $password)->expectsQuestion('Confirm new password', $password)->assertFailed();
+        $this->assertTrue(Hash::check(self::PASSWORD, DB::table('auth_identities')->where('user_id', $account)->value('password_hash')));
+
+        $this->withoutMiddleware(PreventRequestForgery::class);
+        $this->postJson('/api/dev/admin/login', ['username' => 'sample-admin', 'password' => self::PASSWORD])->assertOk();
+        DB::table('user_roles')->where('user_id', $other)->update(['access_enabled' => false]);
+        foreach ([$account, $other] as $user) {
+            DB::table('personal_access_tokens')->insert([
+                'tokenable_type' => User::class, 'tokenable_id' => $user, 'name' => 'Synthetic token',
+                'token' => hash('sha256', "synthetic-$user"),
+            ]);
+        }
+        $this->artisan("dev:recover-last-admin $other")
+            ->expectsConfirmation("Recover development Admin account $other?", 'yes')
+            ->expectsQuestion('New password', $password)->expectsQuestion('Confirm new password', $password)->assertFailed();
+        $this->artisan("dev:recover-last-admin $account")
+            ->expectsConfirmation("Recover development Admin account $account?", 'yes')
+            ->expectsQuestion('New password', $password)->expectsQuestion('Confirm new password', $password)->assertSuccessful();
+
+        $this->assertSame(0, DB::table('account_device_sessions')->where('user_id', $account)->whereNotNull('slot')->count());
+        $this->assertDatabaseMissing('personal_access_tokens', ['tokenable_id' => $account, 'tokenable_type' => User::class]);
+        $this->assertDatabaseHas('personal_access_tokens', ['tokenable_id' => $other, 'tokenable_type' => User::class]);
+        $this->assertDatabaseHas('auth_audit_events', ['reason_code' => 'dev_password_recovered', 'user_id' => $account]);
+        $this->getJson('/api/dev/admin/home')->assertUnauthorized();
+        $this->postJson('/api/dev/admin/login', ['username' => 'sample-admin', 'password' => self::PASSWORD])->assertUnauthorized();
+        $this->postJson('/api/dev/admin/login', ['username' => 'sample-admin', 'password' => $password])->assertOk();
     }
 
     public function test_access_history_returns_only_the_latest_100_own_events_in_insertion_order(): void

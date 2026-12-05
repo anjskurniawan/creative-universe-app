@@ -31,6 +31,7 @@ Route::prefix('api/dev/admin')->name('dev.admin.')->middleware(RequireDevelopmen
         Route::get('devices', 'deviceIndex');
         Route::delete('devices/{device}', 'deviceRevoke')->whereNumber('device');
         Route::post('logout', 'logout')->name('logout');
+        Route::post('logout-all', 'logoutAll')->name('logout-all');
     });
 
 // Fixture routes retain their separate testing-only gate.
