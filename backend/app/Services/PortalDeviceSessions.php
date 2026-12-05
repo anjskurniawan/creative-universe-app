@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Services\Portal\PortalAccountAccess;
 use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -9,6 +10,8 @@ use Illuminate\Support\Facades\DB;
 
 class PortalDeviceSessions
 {
+    public function __construct(private PortalAccountAccess $access) {}
+
     public function reserve(int $user, string $token, string $label, ?int $replace, ?array $credential = null): ?int
     {
         return $this->allocate($user, $token, $label, $replace, 'local', function () use ($user, $credential) {
@@ -25,7 +28,8 @@ class PortalDeviceSessions
     {
         return $this->allocate($user, $token, $label, $replace, 'doran', function () use ($user, $identity) {
             abort_unless(DB::table('auth_identities')->where(['id' => $identity, 'user_id' => $user, 'provider' => 'doran'])->exists()
-                && DB::table('user_roles')->where(['user_id' => $user, 'access_enabled' => false])->doesntExist(), 403);
+                && DB::table('user_roles')->where(['user_id' => $user, 'access_enabled' => false])->doesntExist()
+                && $this->access->restriction($user) === null, 403);
         });
     }
 

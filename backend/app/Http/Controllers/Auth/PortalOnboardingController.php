@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
 use App\Services\PortalDeviceSessions;
 use Illuminate\Database\Query\Builder;
@@ -14,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 
 final class PortalOnboardingController
 {
-    public function __construct(private PortalSession $sessions, private PortalDeviceSessions $devices) {}
+    public function __construct(private PortalSession $sessions, private PortalDeviceSessions $devices, private PortalAccountAccess $access) {}
 
     public function status(Request $request): JsonResponse
     {
@@ -36,9 +37,7 @@ final class PortalOnboardingController
 
     public function submit(Request $request): JsonResponse
     {
-        $state = DB::transaction(function () use ($request): string {
-            // Reading the session takes the SQLite writer lock before checking or submitting state.
-            $current = $this->sessions->current($request);
+        $state = $this->sessions->transaction($request, function (array $current) use ($request): string {
             abort_unless($current['provider'] === 'doran', 403);
             $user = $current['user'];
             $data = $request->validate([
@@ -76,14 +75,14 @@ final class PortalOnboardingController
             $this->devices->audit($creative ? 'creative_requested' : 'onboarding_completed', $user->id, 'doran');
 
             return $state;
-        }, 3);
+        });
 
         return response()->json(['state' => $state]);
     }
 
     public function index(Request $request): JsonResponse
     {
-        $this->reviewer($request);
+        $this->reviewer($this->sessions->current($request));
 
         return response()->json($this->applications()->orderBy('onboarding_states.submitted_at')->orderBy('users.id')
             ->paginate(25, ['users.id as user_id', 'users.name', 'onboarding_states.submitted_at', 'departments.code as department_code']));
@@ -91,21 +90,21 @@ final class PortalOnboardingController
 
     public function show(Request $request, int $candidate): JsonResponse
     {
-        $reviewer = $this->reviewer($request);
+        $reviewer = $this->reviewer($this->sessions->current($request));
         $application = $this->applications()->where('users.id', $candidate)->first([
             'users.id as user_id', 'users.name', 'users.whatsapp_number', 'onboarding_states.submitted_at', 'departments.code as department_code',
         ]);
         abort_if($application === null, 404);
         $occupied = DB::table('user_roles')->whereIn('role', PortalSession::CREATIVE_LEADERS)->pluck('role')->all();
-        $choices = array_map(fn (string $role) => ['role' => $role, 'available' => ! in_array($role, $occupied, true)], $this->assignableRoles($reviewer['role']));
+        $choices = array_map(fn (string $role) => ['role' => $role, 'available' => ! in_array($role, $occupied, true)], $this->access->assignableCreativeRoles($reviewer['role']));
 
         return response()->json(['application' => $application, 'roles' => $choices]);
     }
 
     public function decision(Request $request, int $candidate): JsonResponse|Response
     {
-        return DB::transaction(function () use ($request, $candidate): JsonResponse|Response {
-            $reviewer = $this->reviewer($request);
+        return $this->sessions->transaction($request, function (array $current) use ($request, $candidate): JsonResponse|Response {
+            $reviewer = $this->reviewer($current);
             $approval = DB::table('creative_approval_requests')->where('user_id', $candidate);
             abort_if($reviewer['user']->id === $candidate || $approval->doesntExist(), 404);
             abort_unless($approval->value('status') === 'pending', 409);
@@ -120,7 +119,7 @@ final class PortalOnboardingController
                 return response()->noContent();
             }
             $role = $data['role'];
-            abort_unless(in_array($role, $this->assignableRoles($reviewer['role']), true), 403);
+            abort_unless(in_array($role, $this->access->assignableCreativeRoles($reviewer['role']), true), 403);
             abort_if(in_array($role, PortalSession::CREATIVE_LEADERS, true) && DB::table('user_roles')->where('role', $role)->exists(), 409);
             DB::table('user_roles')->insert(['user_id' => $candidate, 'role' => $role, 'access_enabled' => true]);
             DB::table('creative_memberships')->insert(['user_id' => $candidate, 'role' => $role, 'started_at' => now()]);
@@ -129,20 +128,14 @@ final class PortalOnboardingController
             $this->devices->audit('creative_approved', $candidate, 'doran');
 
             return response()->json(['state' => 'completed', 'role' => $role]);
-        }, 3);
+        });
     }
 
-    private function reviewer(Request $request): array
+    private function reviewer(array $current): array
     {
-        $current = $this->sessions->current($request);
         abort_unless($current['state'] === 'completed' && in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true), 403);
 
         return $current;
-    }
-
-    private function assignableRoles(string $reviewer): array
-    {
-        return $reviewer === 'admin' ? [...PortalSession::CREATIVE_AGENTS, ...PortalSession::CREATIVE_LEADERS] : PortalSession::CREATIVE_AGENTS;
     }
 
     private function applications(): Builder

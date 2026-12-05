@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -106,6 +107,116 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseMissing('onboarding_states', ['user_id' => $user]);
     }
 
+    public function test_scheduled_suspension_revokes_sessions_and_only_verified_login_can_read_its_reason(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-06 00:55:00 UTC'));
+        $this->setUpPortal();
+        $this->login('member', 'employee-one');
+        $this->requestFrom('member', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $account = DB::table('auth_identities')->where('username', 'employee-one')->value('user_id');
+        $this->login('admin', 'sample-admin');
+        $url = "/api/portal/accounts/$account/suspend";
+        $this->requestFrom('admin', 'POST', $url, [])->assertUnprocessable();
+        $suspend = ['reason' => 'Synthetic access review', 'end_date' => '2026-12-06'];
+        $this->requestFrom('admin', 'POST', $url, $suspend)->assertNoContent();
+        $this->requestFrom('admin', 'POST', $url, $suspend)->assertNoContent();
+        $this->assertDatabaseCount('account_access_events', 1);
+        $this->requestFrom('member', 'GET', '/api/portal/home')->assertUnauthorized();
+        $this->requestFrom('wrong', 'POST', '/api/portal/login', ['username' => 'employee-one', 'password' => 'incorrect'])
+            ->assertUnauthorized()->assertJsonMissingPath('reason')->assertJsonMissingPath('resumes_at');
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-06 00:59:00 UTC'));
+        $this->requestFrom('new', 'POST', '/api/portal/login', ['username' => 'employee-one', 'password' => self::PASSWORD])
+            ->assertForbidden()->assertExactJson([
+                'code' => 'account_suspended', 'reason' => 'Synthetic access review', 'resumes_at' => '2026-12-06T08:00:00+07:00',
+            ]);
+        $this->requestFrom('new', 'GET', '/api/portal/home')->assertUnauthorized();
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-06 01:00:00 UTC'));
+        $this->login('new', 'employee-one');
+        $this->requestFrom('new', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('role', 'member');
+        $this->requestFrom('member', 'GET', '/api/portal/home')->assertUnauthorized();
+        $this->assertDatabaseCount('account_access_events', 2);
+        $this->assertDatabaseHas('account_access_events', [
+            'user_id' => $account, 'actor_id' => null, 'previous_status' => 'suspended',
+            'new_status' => 'active', 'effective_at' => '2026-12-06 01:00:00',
+        ]);
+    }
+
+    public function test_resign_and_reactivation_enforce_hierarchy_and_preserve_identity_and_memberships(): void
+    {
+        $this->setUpPortal();
+        $manager = $this->submitCreative('manager', 'employee-one');
+        $spv = $this->submitCreative('spv', 'employee-two');
+        $agent = $this->submitCreative('agent', 'employee-three');
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $this->approve('admin', $spv, 'spv')->assertOk();
+        $this->approve('admin', $agent, 'creative_designer')->assertOk();
+
+        $this->requestFrom('manager', 'POST', "/api/portal/accounts/$manager/resign")->assertForbidden();
+        $this->requestFrom('spv', 'POST', "/api/portal/accounts/$manager/resign")->assertForbidden();
+        $this->requestFrom('spv', 'POST', "/api/portal/accounts/$agent/resign")->assertNoContent();
+        $this->requestFrom('spv', 'POST', "/api/portal/accounts/$agent/resign")->assertNoContent();
+        $this->requestFrom('agent', 'GET', '/api/portal/home')->assertUnauthorized();
+        $this->requestFrom('agent-new', 'POST', '/api/portal/login', ['username' => 'employee-three', 'password' => self::PASSWORD])->assertForbidden();
+        $this->assertDatabaseCount('account_admin_events', 1);
+        $this->assertDatabaseHas('account_admin_events', ['action' => 'resigned', 'user_id' => $agent, 'actor_id' => $spv]);
+        $this->assertSame(1, DB::table('creative_memberships')->where('user_id', $agent)->whereNotNull('ended_at')->count());
+
+        $reactivate = "/api/portal/accounts/$agent/reactivate";
+        $this->requestFrom('spv', 'POST', $reactivate, ['department_code' => 'creative', 'role' => 'manager'])->assertForbidden();
+        $this->requestFrom('spv', 'POST', $reactivate, ['department_code' => 'demo-business', 'role' => 'creative_video'])->assertUnprocessable();
+        $this->requestFrom('spv', 'POST', $reactivate, ['department_code' => 'creative', 'role' => 'creative_video'])->assertNoContent();
+        $this->requestFrom('agent', 'GET', '/api/portal/home')->assertUnauthorized();
+        $this->travel(2)->minutes();
+        $this->login('agent-new', 'employee-three');
+        $this->requestFrom('agent-new', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('id', $agent)->assertJsonPath('role', 'creative_video');
+        $this->assertSame(2, DB::table('creative_memberships')->where('user_id', $agent)->count());
+        $this->assertDatabaseHas('creative_memberships', ['user_id' => $agent, 'role' => 'creative_video', 'ended_at' => null]);
+        $this->assertDatabaseHas('account_admin_events', ['action' => 'reactivated', 'user_id' => $agent, 'actor_id' => $spv]);
+    }
+
+    public function test_department_transfers_change_live_access_and_end_hrd_grants_without_a_second_onboarding(): void
+    {
+        $this->setUpPortal();
+        $manager = $this->submitCreative('manager', 'employee-two');
+        $this->login('member', 'employee-one');
+        $this->requestFrom('member', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $member = DB::table('auth_identities')->where('username', 'employee-one')->value('user_id');
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+
+        $this->requestFrom('member', 'PATCH', '/api/portal/account/department', ['department_code' => 'creative'])->assertUnprocessable();
+        $this->requestFrom('member', 'PATCH', '/api/portal/account/department', ['department_code' => 'demo-other'])->assertNoContent();
+        $home = $this->requestFrom('member', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('role', 'member');
+        $home->assertJsonPath('permissions', []);
+        $grant = "/api/portal/accounts/$member/assessment-hrd";
+        $this->requestFrom('manager', 'PUT', $grant, ['granted' => true])->assertForbidden();
+        $this->requestFrom('admin', 'PUT', $grant, ['granted' => true])->assertNoContent();
+        $this->requestFrom('admin', 'PUT', $grant, ['granted' => true])->assertNoContent();
+        $this->assertDatabaseCount('user_permissions', 1);
+        $this->requestFrom('member', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('permissions', ['assessment.hrd']);
+
+        $transfer = "/api/portal/accounts/$member/transfer";
+        $this->requestFrom('manager', 'POST', $transfer, ['department_code' => 'creative', 'role' => 'spv', 'reason' => 'Synthetic transfer'])
+            ->assertForbidden();
+        $this->requestFrom('manager', 'POST', $transfer, ['department_code' => 'creative', 'role' => 'creative_designer', 'reason' => 'Synthetic transfer'])
+            ->assertNoContent();
+        $this->requestFrom('member', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('id', $member)
+            ->assertJsonPath('role', 'creative_designer')->assertJsonPath('permissions', []);
+        $this->assertSame(1, DB::table('user_permissions')->where('user_id', $member)->whereNotNull('ended_at')->count());
+        $this->assertDatabaseMissing('creative_approval_requests', ['user_id' => $member]);
+        $this->requestFrom('admin', 'PUT', $grant, ['granted' => true])->assertConflict();
+        $this->requestFrom('member', 'PATCH', '/api/portal/account/department', ['department_code' => 'demo-business'])->assertForbidden();
+
+        $this->requestFrom('manager', 'POST', $transfer, ['department_code' => 'demo-business', 'reason' => 'Synthetic return'])->assertNoContent();
+        $this->requestFrom('member', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('id', $member)
+            ->assertJsonPath('role', 'member')->assertJsonPath('permissions', []);
+        $this->assertSame(1, DB::table('creative_memberships')->where('user_id', $member)->whereNotNull('ended_at')->count());
+        $this->assertSame(3, DB::table('account_admin_events')->where('user_id', $member)->where('action', 'department_transferred')->count());
+    }
+
     private function setUpPortal(): void
     {
         $this->app->instance('env', 'local');
@@ -124,6 +235,7 @@ class DevelopmentPortalOnboardingTest extends TestCase
         DB::table('departments')->insert([
             ['code' => 'creative', 'name' => 'Creative', 'is_active' => true],
             ['code' => 'demo-business', 'name' => 'Synthetic Business', 'is_active' => true],
+            ['code' => 'demo-other', 'name' => 'Synthetic Other', 'is_active' => true],
             ['code' => 'demo-disabled', 'name' => 'Closed Department', 'is_active' => false],
         ]);
         $this->artisan('dev:provision-admin sample-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();

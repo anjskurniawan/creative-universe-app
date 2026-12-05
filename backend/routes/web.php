@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\DoranFixtureLoginController;
 use App\Http\Controllers\Auth\FixtureOnboardingController;
 use App\Http\Controllers\Auth\FixturePortalController;
 use App\Http\Controllers\Auth\LocalPortalSessionController;
+use App\Http\Controllers\Auth\PortalAccountLifecycleController;
 use App\Http\Controllers\Auth\PortalOnboardingController;
 use App\Http\Controllers\Auth\PortalSessionController;
 use App\Http\Controllers\FixtureAssessmentController;
@@ -54,6 +55,20 @@ Route::prefix('api/portal')->name('portal.')
         Route::get('creative-approvals/{candidate}', 'show')->whereNumber('candidate');
         Route::post('creative-approvals/{candidate}/decision', 'decision')->whereNumber('candidate');
     });
+
+Route::prefix('api/portal/accounts/{account}')->where(['account' => '[0-9]+'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalAccountLifecycleController::class)->group(function () {
+        Route::post('suspend', 'suspend');
+        Route::post('resume', 'resume');
+        Route::post('resign', 'resign');
+        Route::post('reactivate', 'reactivate');
+        Route::post('transfer', 'transfer');
+        Route::put('assessment-hrd', 'assessmentHrd');
+    });
+
+Route::patch('api/portal/account/department', [PortalAccountLifecycleController::class, 'transferOwn'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal');
 
 // Fixture routes retain their separate testing-only gate.
 Route::post('api/auth/doran/login', DoranFixtureLoginController::class)

@@ -4,6 +4,7 @@ namespace App\Services\Portal;
 
 use App\Models\User;
 use App\Services\PortalDeviceSessions;
+use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ final class PortalSession
 
     private const LIMITED = 'development_portal_limited';
 
-    public function __construct(private PortalDeviceSessions $devices) {}
+    public function __construct(private PortalDeviceSessions $devices, private PortalAccountAccess $access) {}
 
     public function open(Request $request, User $user, string $token, string $provider, string $state): void
     {
@@ -35,13 +36,29 @@ final class PortalSession
     /** @return array{user: User, device: int, provider: string, state: string, role: ?string} */
     public function current(Request $request): array
     {
+        return $this->resolve($request, refreshBrowser: true);
+    }
+
+    public function transaction(Request $request, Closure $action): mixed
+    {
+        // Finish any promotion before the action starts. A rolled-back domain write must
+        // not restore the old registry token after the browser has switched sessions.
+        $this->current($request);
+
+        return DB::transaction(fn () => $action($this->resolve($request, refreshBrowser: false)), 3);
+    }
+
+    private function resolve(Request $request, bool $refreshBrowser): array
+    {
         $user = Auth::guard('web')->user();
         $token = $request->session()->get(self::TOKEN);
         $provider = $request->session()->get(self::PROVIDER);
         abort_unless($user instanceof User && is_string($token) && in_array($provider, ['local', 'doran'], true), 401);
         $device = $this->devices->touch($user->id, $token);
         if ($device === null) {
-            $this->forget($request);
+            if ($refreshBrowser) {
+                $this->forget($request);
+            }
             abort(401);
         }
 
@@ -53,18 +70,21 @@ final class PortalSession
             $state = DB::table('onboarding_states')->where('user_id', $user->id)->value('status') ?? 'onboarding_required';
             $access = DB::table('user_roles')->where('user_id', $user->id)->first(['role', 'access_enabled']);
             $role = $access?->role;
-            $allowed = match ($state) {
+            $allowed = $this->access->restriction($user->id) === null && match ($state) {
                 'onboarding_required', 'pending' => $access === null,
                 'completed' => $access?->access_enabled && ($role === 'member' || $this->isCreativeMember($user->id, $role)),
                 default => false,
             };
         }
         if (! $allowed) {
-            $this->devices->revoke($user->id, $device);
-            $this->forget($request);
+            if ($refreshBrowser) {
+                $this->devices->revoke($user->id, $device);
+                $this->forget($request);
+            }
             abort(403);
         }
         if ($state === 'completed' && $request->session()->get(self::LIMITED) === true) {
+            abort_unless($refreshBrowser, 409);
             $newToken = bin2hex(random_bytes(32));
             abort_unless($this->devices->rotate($user->id, $token, $newToken), 401);
             $request->session()->regenerate(true);

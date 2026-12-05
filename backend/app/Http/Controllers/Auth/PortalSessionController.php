@@ -6,8 +6,10 @@ use App\Models\User;
 use App\Services\DevelopmentAdminIdentity;
 use App\Services\Doran\DoranAccounts;
 use App\Services\Doran\DoranLoginPort;
+use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
 use App\Services\PortalDeviceSessions;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -23,6 +25,7 @@ final class PortalSessionController
         private DoranAccounts $doranAccounts,
         private PortalDeviceSessions $devices,
         private PortalSession $sessions,
+        private PortalAccountAccess $access,
     ) {}
 
     public function csrf(): Response
@@ -80,6 +83,20 @@ final class PortalSessionController
                     return $this->doranFailure('doran_access_denied', 403);
                 }
                 $userId = $account['id'];
+                $restriction = $this->access->restriction($userId);
+                if ($restriction !== null) {
+                    if ($restriction->status === 'suspended') {
+                        $details = ['code' => 'account_suspended', 'reason' => $restriction->reason];
+                        if ($restriction->resumes_at !== null) {
+                            $details['resumes_at'] = CarbonImmutable::parse($restriction->resumes_at, 'UTC')
+                                ->setTimezone('Asia/Jakarta')->toIso8601String();
+                        }
+
+                        return response()->json($details, 403);
+                    }
+
+                    return $this->doranFailure('doran_access_denied', 403);
+                }
                 $state = $account['state'];
                 $device = $this->devices->reserveDoran($userId, $account['identity_id'], $token, $label, $replace);
             } catch (PDOException $exception) {
@@ -110,7 +127,13 @@ final class PortalSessionController
         $current = $this->sessions->current($request);
         abort_unless($current['state'] === 'completed', 403);
 
-        return response()->json(['id' => $current['user']->id, 'name' => $current['user']->name, 'role' => $current['role']]);
+        return response()->json([
+            'id' => $current['user']->id,
+            'name' => $current['user']->name,
+            'role' => $current['role'],
+            'permissions' => $current['role'] === 'member' && $this->access->activeHrdGrant($current['user']->id)->exists()
+                ? [PortalAccountAccess::HRD_ASSESSMENT] : [],
+        ]);
     }
 
     public function logout(Request $request): Response
