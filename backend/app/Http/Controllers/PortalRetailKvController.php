@@ -323,13 +323,24 @@ final class PortalRetailKvController
             abort_if($data === [], 422);
             $assignees = array_map(intval(...), $data['assignees'] ?? []);
             $cc = array_map(intval(...), $data['cc'] ?? []);
+            sort($assignees);
+            sort($cc);
             $this->validatePeople($assignees, $cc);
+            $changes = [];
             foreach (['assignees' => 'designer', 'cc' => 'cc'] as $field => $role) {
                 if (array_key_exists($field, $data)) {
-                    $this->replacePeople($task, $role, $field === 'cc' ? $cc : $assignees);
+                    $next = $field === 'cc' ? $cc : $assignees;
+                    $previous = DB::table('retail_kv_people')->where(['task_id' => $task, 'role' => $role])
+                        ->orderBy('user_id')->pluck('user_id')->all();
+                    if ($previous !== $next) {
+                        $this->replacePeople($task, $role, $next);
+                        $changes[$field] = ['before' => $previous, 'after' => $next];
+                    }
                 }
             }
-            $this->event($task, $actor, 'people_changed', $data);
+            if ($changes !== []) {
+                $this->event($task, $actor, 'people_changed', $changes);
+            }
 
             return response()->json(['id' => $task]);
         });

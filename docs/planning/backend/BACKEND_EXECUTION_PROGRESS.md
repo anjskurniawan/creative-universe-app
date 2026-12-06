@@ -36,6 +36,8 @@ File KV development diperiksa hash-nya saat diunduh dan unggahan kosong ditolak.
 
 Laporan performa menerima rentang pembanding yang diminta secara eksplisit, memakai definisi dan zona waktu yang sama untuk kedua periode. Rentang pembanding otomatis masih mengikuti keputusan OD-13. Tes terarah Retail lulus **6 tes / 150 asersi**. G06 tetap IN PROGRESS.
 
+Pada checkpoint `1a46aa0`, regresi penuh SQLite `vendor/bin/phpunit --do-not-cache-result` lulus **119 tes / 2.528 asersi**. Perubahan berikutnya membuat retry pengaturan peserta dengan isi sama tidak menggandakan histori atau notifikasi, dan histori perubahan menyimpan peserta sebelum serta sesudah. Tes terarah Retail setelah perubahan lulus **6 tes / 152 asersi**. G06 tetap IN PROGRESS. Lanjutkan pengujian cabang bisnis dan integrasi yang masih terbuka sebelum menilai DoD.
+
 Deferred pasca-M1: full MySQL acceptance, staging/provider resmi, security/performance lanjutan, backup/restore, production readiness. Blocker fungsional yang benar-benar belum teratasi tetap tercatat dan menahan goal terkait.
 
 ## Baseline Codex Cloud
