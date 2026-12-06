@@ -91,7 +91,35 @@ final class PortalMessageController
             ->when($after !== null, fn (Builder $query) => $query->where('id', '>', $after)->orderBy('id'), fn (Builder $query) => $query->orderByDesc('id'))
             ->paginate(30, ['id', 'sender_id', 'body', 'created_at']);
 
+        $files = $this->fileMetadata()->whereIn('message_id', $messages->pluck('id'))->get()->keyBy('message_id');
+        $messages->through(function (object $message) use ($files, $conversation): object {
+            $file = $files->get($message->id);
+            $message->attachment = $file === null ? null : $this->fileFields($file, $conversation);
+
+            return $message;
+        });
+
         return response()->json($messages);
+    }
+
+    public function media(Request $request, int $conversation): JsonResponse
+    {
+        abort_unless($this->access->canRead($this->sessions->current($request), $conversation), 404);
+        $files = $this->fileMetadata()->whereIn('message_id', DB::table('messages')->where('conversation_id', $conversation)->select('id'))
+            ->orderByDesc('message_id')->paginate(25);
+
+        return response()->json($files->through(fn (object $file) => $this->fileFields($file, $conversation)));
+    }
+
+    private function fileMetadata(): Builder
+    {
+        return DB::table('message_files')->select(['message_id', 'filename'])->selectRaw("length(encoded_contents) * 3 / 4 - CASE WHEN substr(encoded_contents, -2) = '==' THEN 2 WHEN substr(encoded_contents, -1) = '=' THEN 1 ELSE 0 END AS byte_size");
+    }
+
+    private function fileFields(object $file, int $conversation): array
+    {
+        return ['message_id' => $file->message_id, 'filename' => $file->filename, 'byte_size' => (int) $file->byte_size,
+            'download_url' => url('/api/portal/messages/conversations/'.$conversation.'/messages/'.$file->message_id.'/attachment')];
     }
 
     public function send(Request $request, int $conversation): JsonResponse

@@ -161,6 +161,7 @@ Route::prefix('api/portal/messages')->name('portal.messages.')
         Route::post('conversations', 'store');
         Route::get('conversations/{conversation}/messages', 'messages')->whereNumber('conversation')->name('history');
         Route::post('conversations/{conversation}/messages', 'send')->whereNumber('conversation');
+        Route::get('conversations/{conversation}/media', 'media')->whereNumber('conversation');
         Route::get('conversations/{conversation}/messages/{message}/attachment', 'attachment')->whereNumber(['conversation', 'message']);
         Route::post('conversations/{conversation}/read', 'checkpoint')->whereNumber('conversation');
         Route::patch('conversations/{conversation}/preferences', 'preferences')->whereNumber('conversation');

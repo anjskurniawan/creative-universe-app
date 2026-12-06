@@ -97,6 +97,9 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $message = $this->requestFrom('support', 'POST', "/api/portal/messages/conversations/$conversation/messages", $upload)->assertCreated()->json('id');
         $this->assertSame('Chat evidence', $this->requestFrom('member', 'GET', "/api/portal/messages/conversations/$conversation/messages/$message/attachment")->assertOk()->getContent());
         $this->requestFrom('admin', 'GET', "/api/portal/messages/conversations/$conversation/messages/$message/attachment")->assertNotFound();
+        $this->requestFrom('member', 'GET', "/api/portal/messages/conversations/$conversation/media")->assertOk()
+            ->assertJsonPath('data.0.filename', 'evidence.txt')->assertJsonPath('data.0.byte_size', 13);
+        $this->requestFrom('admin', 'GET', "/api/portal/messages/conversations/$conversation/media")->assertNotFound();
         $handoff = ['key' => (string) Str::uuid(), 'reason' => 'Need assistance', 'summary' => 'Synthetic handoff summary'];
         $event = $this->requestFrom('support', 'POST', "$root/$id/handoff-request", $handoff)->assertCreated()->json('id');
         $this->requestFrom('support', 'POST', "$root/$id/handoff-request", $handoff)->assertOk()->assertJsonPath('id', $event);

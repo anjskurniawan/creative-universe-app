@@ -84,6 +84,8 @@ Tiket Saya mendukung filter status serta pencarian nomor/ringkasan dalam cakupan
 
 Messages operasional menerima satu lampiran privat per pesan dengan teks opsional, batas 20 MiB dan format baseline Guidebook. Retry membandingkan teks/nama/hash/isi; unduhan mengikuti izin percakapan terkini dan memeriksa integritas. Tes membuktikan pelapor tiket dapat mengunduh dan petugas lama ditolak. Referensi MAIN-02, Percakapan Langsung dan Grup Task. Pint dan tes tiket/direct chat lulus **2 tes / 127 asersi** pada PHP 8.5.13. Metadata/media panel dan pengujian format tambahan masih terbuka. G02 tetap **IN PROGRESS**.
 
+Histori pesan menyertakan metadata lampiran melalui satu query batch, dan daftar media percakapan tersedia dengan paginasi. Metadata berisi nama, ukuran byte dan tautan unduh tanpa isi file, mengikuti izin baca Messages terkini. Referensi MAIN-02, Percakapan Langsung dan Grup Task. Pint dan tes tiket/direct chat lulus **2 tes / 131 asersi** pada PHP 8.5.13. G02 tetap **IN PROGRESS**.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.
