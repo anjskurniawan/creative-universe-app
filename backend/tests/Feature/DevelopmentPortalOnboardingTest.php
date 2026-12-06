@@ -183,6 +183,29 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseHas('account_admin_events', ['action' => 'reactivated', 'user_id' => $agent, 'actor_id' => $spv]);
     }
 
+    public function test_creative_role_changes_obey_hierarchy_and_preserve_membership_history(): void
+    {
+        $this->setUpPortal();
+        $manager = $this->submitCreative('manager', 'employee-one');
+        $spv = $this->submitCreative('spv', 'employee-two');
+        $agent = $this->submitCreative('agent', 'employee-three');
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $this->approve('admin', $spv, 'spv')->assertOk();
+        $this->approve('admin', $agent, 'creative_designer')->assertOk();
+        $change = "/api/portal/accounts/$agent/transfer";
+        $input = ['department_code' => 'creative', 'role' => 'creative_video', 'reason' => 'Synthetic role change'];
+        $this->requestFrom('agent', 'POST', $change, $input)->assertForbidden();
+        $this->requestFrom('spv', 'POST', $change, ['role' => 'manager'] + $input)->assertForbidden();
+        $this->requestFrom('admin', 'POST', $change, ['role' => 'spv'] + $input)->assertConflict();
+        $this->requestFrom('spv', 'POST', $change, $input)->assertNoContent();
+        $this->requestFrom('spv', 'POST', $change, $input)->assertNoContent();
+        $this->requestFrom('agent', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('role', 'creative_video');
+        $this->assertSame(1, DB::table('creative_memberships')->where('user_id', $agent)->where('role', 'creative_designer')->whereNotNull('ended_at')->count());
+        $this->assertDatabaseHas('creative_memberships', ['user_id' => $agent, 'role' => 'creative_video', 'ended_at' => null]);
+        $this->assertSame(1, DB::table('account_admin_events')->where('user_id', $agent)->where('action', 'department_transferred')->count());
+    }
+
     public function test_department_transfers_change_live_access_and_end_hrd_grants_without_a_second_onboarding(): void
     {
         $this->setUpPortal();

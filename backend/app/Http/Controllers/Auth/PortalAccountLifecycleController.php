@@ -126,11 +126,12 @@ final class PortalAccountLifecycleController
             if ((int) $target->department_id === (int) $department->id && $target->role === $role) {
                 return;
             }
-            // Intra-Creative role changes follow a separate authority and handoff policy.
-            abort_if($target->role !== 'member' && $role !== 'member', 409);
             if ($role !== 'member') {
                 abort_unless(in_array($role, $this->access->assignableCreativeRoles($actorRole), true), 403);
                 $this->assertSlotAvailable($role, $account);
+                if ($target->role !== 'member') {
+                    abort_unless($this->endMembership($account, $target->role) === 1, 409);
+                }
                 DB::table('creative_memberships')->insert(['user_id' => $account, 'role' => $role, 'started_at' => now()]);
             } elseif ($target->role !== 'member') {
                 abort_unless($this->endMembership($account, $target->role) === 1, 409);
