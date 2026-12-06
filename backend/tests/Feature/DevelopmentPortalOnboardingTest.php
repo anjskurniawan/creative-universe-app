@@ -478,6 +478,8 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('admin', 'GET', "/api/portal/operations/activity?target_id=$id&action=local_password_reset")->assertOk()
             ->assertJsonPath('total', 1)->assertJsonPath('data.0.target_id', $id)->assertJsonMissingPath('data.0.password_hash');
         $this->requestFrom('member', 'GET', '/api/portal/operations/activity')->assertForbidden();
+        $this->requestFrom('admin', 'GET', "/api/portal/operations/activity?source=authentication&target_id=$id&action=dev_password_reset")->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.source', 'authentication')->assertJsonPath('data.0.actor_id', null);
     }
 
     public function test_portal_admin_can_change_local_password_and_revoke_sessions(): void

@@ -94,6 +94,8 @@ Panduan bantuan bawaan untuk login, pelaporan kendala dan percakapan tiket terse
 
 Activity Log Admin menampilkan histori tindakan administratif akun dengan filter pelaku, target, jenis dan rentang timestamp UTC. Respons hanya kolom penelusuran yang ditetapkan, tanpa kredensial atau payload integrasi. Referensi MAIN-03 dan Dashboard Admin dan Operasional. Pint serta tes audit reset/Admin lulus **1 tes / 31 asersi** pada PHP 8.5.13. Sumber audit tiket/autentikasi, hasil gagal dan ringkasan kesehatan masih terbuka; G02 tetap **IN PROGRESS**.
 
+Activity Log menerima pilihan sumber accounts/access/authentication/support dan filter yang sama pada proyeksi aman. ID target mengacu akun pada audit akun/akses/autentikasi dan tiket pada audit support. Aktor yang tidak dicatat sumber autentikasi ditampilkan null. Referensi MAIN-03 dan Dashboard Admin. Pint serta tes audit Admin lulus **1 tes / 35 asersi** pada PHP 8.5.13. Audit tiket login dan health operasional tetap terbuka. G02 tetap **IN PROGRESS**.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.
