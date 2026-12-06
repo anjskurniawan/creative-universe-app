@@ -2,8 +2,10 @@
 
 use App\Http\Middleware\RequireDevelopmentAdmin;
 use App\Services\DevelopmentAdminIdentity;
+use App\Services\Notifications\PortalNotificationDelivery;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -78,3 +80,18 @@ Artisan::command('dev:recover-last-admin {id}', function (DevelopmentAdminIdenti
 
     return 0;
 })->purpose('Recover the last active Admin only in opted-in local SQLite development');
+
+Artisan::command('portal:deliver-notification-signals', function (PortalNotificationDelivery $delivery) {
+    if (! PortalNotificationDelivery::enabled()) {
+        $this->error('Portal notification broadcasts are disabled.');
+
+        return 1;
+    }
+    $result = $delivery->drain(50);
+    $this->info("Sent {$result['sent']}; failed {$result['failed']}.");
+
+    return 0;
+})->purpose('Deliver pending Portal notification signals in opted-in development');
+
+Schedule::command('portal:deliver-notification-signals')->everyMinute()->withoutOverlapping()
+    ->when(PortalNotificationDelivery::enabled(...));

@@ -45,9 +45,15 @@ final class PortalNotificationStore
                 return;
             }
             $event = $events->where('event_key', $key)->value('id');
-            DB::table('notification_recipients')->insert(array_map(
+            $members = array_map(
                 fn (int $user) => ['notification_id' => $event, 'user_id' => $user],
                 array_values(array_unique($recipients)),
+            );
+            DB::table('notification_recipients')->insert($members);
+            $available = now();
+            DB::table('notification_broadcast_deliveries')->insert(array_map(
+                fn (array $member) => $member + ['available_at' => $available],
+                $members,
             ));
         }, 3);
     }

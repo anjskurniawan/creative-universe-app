@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Notifications\PortalNotificationDelivery;
 use App\Services\Notifications\PortalNotificationStore;
 use App\Services\Portal\PortalSession;
 use App\Services\Support\LoginTicketAccess;
@@ -9,6 +10,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
 
 final class PortalNotificationController
@@ -69,6 +71,20 @@ final class PortalNotificationController
                 ? response()->json(['code' => 'target_unavailable'], 404)
                 : response()->json(['destination' => $destination]);
         });
+    }
+
+    public function authorizeChannel(Request $request): JsonResponse
+    {
+        $current = $this->sessions->current($request);
+        abort_unless($current['state'] === 'completed', 403);
+        $data = $request->validate([
+            'channel_name' => ['required', 'string', 'max:100'],
+            'socket_id' => ['required', 'string', 'max:40', 'regex:/^\d+\.\d+$/D'],
+        ]);
+        abort_unless($data['channel_name'] === PortalNotificationDelivery::channel($current['user']->id), 403);
+        abort_unless(PortalNotificationDelivery::enabled(), 503, 'Portal broadcasts are unavailable.');
+
+        return response()->json(Broadcast::connection('pusher')->validAuthenticationResponse($request, true));
     }
 
     private function inbox(array $current): Builder

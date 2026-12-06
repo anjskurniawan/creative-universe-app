@@ -2,14 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Services\Notifications\PortalNotificationDelivery;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Mockery;
+use RuntimeException;
 use Tests\TestCase;
 
 class DevelopmentPortalOnboardingTest extends TestCase
@@ -363,6 +367,60 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $approved = $this->requestFrom('candidate', 'GET', $inbox)->assertOk()
             ->assertJsonPath('unread_count', 1)->assertJsonPath('notifications.data.0.type', 'creative_application_approved')->json('notifications.data.0.id');
         $this->requestFrom('candidate', 'POST', "$inbox/$approved/open")->assertOk()->assertJsonPath('destination', '/api/portal/home');
+    }
+
+    public function test_private_pusher_signature_and_retry_use_one_persisted_notification(): void
+    {
+        $this->setUpPortal();
+        $member = $this->submitCreative('candidate', 'employee-one');
+        $this->login('admin', 'sample-admin');
+        $url = '/api/portal/notifications/broadcast-auth';
+        $channel = "private-portal.users.$member";
+        $socket = ['channel_name' => $channel, 'socket_id' => '123.456'];
+        $this->requestFrom('candidate', 'POST', $url, $socket)->assertForbidden();
+        $this->approve('admin', $member, 'creative_designer')->assertOk();
+        $this->requestFrom('candidate', 'POST', $url, $socket)->assertServiceUnavailable();
+        $this->artisan('portal:deliver-notification-signals')->assertFailed();
+        $this->assertDatabaseCount('notification_broadcast_deliveries', 1);
+
+        config([
+            'broadcasting.default' => 'pusher',
+            'broadcasting.connections.pusher.key' => 'synthetic-pusher-key',
+            'broadcasting.connections.pusher.secret' => 'synthetic-pusher-secret',
+            'broadcasting.connections.pusher.app_id' => '12345',
+            'broadcasting.connections.pusher.options.cluster' => 'mt1',
+            'broadcasting.connections.pusher.options.useTLS' => true,
+        ]);
+        $expected = 'synthetic-pusher-key:'.hash_hmac('sha256', "123.456:$channel", 'synthetic-pusher-secret');
+        $this->requestFrom('admin', 'POST', $url, $socket)->assertForbidden();
+        $this->requestFrom('candidate', 'POST', $url, $socket)->assertOk()->assertExactJson(['auth' => $expected]);
+        $this->requestFrom('candidate', 'POST', $url, array_replace($socket, ['socket_id' => 'invalid']))->assertUnprocessable();
+
+        $id = DB::table('notifications')->value('id');
+        $transport = Mockery::mock();
+        $transport->shouldReceive('broadcast')->once()->with([$channel], 'portal.notifications.changed', ['notification_id' => $id])
+            ->ordered()->andThrow(new RuntimeException('synthetic Pusher transport failure'));
+        $transport->shouldReceive('broadcast')->once()->with([$channel], 'portal.notifications.changed', ['notification_id' => $id])
+            ->ordered();
+        Broadcast::shouldReceive('connection')->with('pusher')->andReturn($transport);
+        DB::table('notification_broadcast_deliveries')->update([
+            'lease_token' => (string) Str::uuid(), 'lease_expires_at' => now()->subMinute(),
+        ]);
+
+        $delivery = app(PortalNotificationDelivery::class);
+        $this->assertSame(['sent' => 0, 'failed' => 1], $delivery->drain(50));
+        $this->assertDatabaseHas('notification_broadcast_deliveries', ['notification_id' => $id, 'attempts' => 1, 'delivered_at' => null]);
+        $this->assertSame(['sent' => 0, 'failed' => 0], $delivery->drain(50));
+        $this->requestFrom('candidate', 'GET', '/api/portal/notifications')->assertOk()->assertJsonPath('unread_count', 1);
+        $this->travel(1)->minute();
+        $this->assertSame(['sent' => 1, 'failed' => 0], $delivery->drain(50));
+        $this->assertSame(['sent' => 0, 'failed' => 0], $delivery->drain(50));
+        $this->assertDatabaseCount('notifications', 1);
+        $this->assertDatabaseCount('notification_recipients', 1);
+        $this->assertDatabaseHas('notification_broadcast_deliveries', ['notification_id' => $id, 'attempts' => 2]);
+        $this->assertNotNull(DB::table('notification_broadcast_deliveries')->value('delivered_at'));
+        $this->requestFrom('candidate', 'POST', '/api/portal/logout')->assertNoContent();
+        $this->requestFrom('candidate', 'POST', $url, $socket)->assertUnauthorized();
     }
 
     private function setUpPortal(): void
