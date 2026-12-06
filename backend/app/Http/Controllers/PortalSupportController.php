@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\Notifications\PortalNotificationStore;
 use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
+use App\Services\Support\LoginTicketAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -90,6 +91,22 @@ final class PortalSupportController
             ->when(isset($input['q']), fn ($query) => $query->where(fn ($query) => $query
                 ->whereLike('summary', '%'.$input['q'].'%')->orWhere('id', ctype_digit($input['q']) ? (int) $input['q'] : -1)))
             ->orderBy('id')->paginate(25, ['id', 'summary', 'module', 'status', 'assignee_user_id', 'created_at']));
+    }
+
+    public function summary(Request $request): JsonResponse
+    {
+        $current = $this->sessions->current($request);
+        abort_unless($current['state'] === 'completed' && $this->staff($current), 403);
+        $regular = DB::table('support_tickets')->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $login = app(LoginTicketAccess::class)->query($current)
+            ->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+
+        return response()->json([
+            'regular' => array_replace(array_fill_keys(['open', 'processing', 'waiting', 'resolved'], 0), $regular->map(fn ($count) => (int) $count)->all()),
+            'login' => $login->map(fn ($count) => (int) $count),
+            'assigned_regular_active' => DB::table('support_tickets')->where('assignee_user_id', $current['user']->id)->where('status', '!=', 'resolved')->count(),
+            'regular_queue' => '/api/portal/support/tickets/queue', 'login_queue' => '/api/portal/support/login-queue',
+        ]);
     }
 
     public function show(Request $request, int $ticket): JsonResponse

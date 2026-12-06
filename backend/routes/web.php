@@ -135,6 +135,7 @@ Route::prefix('api/portal/support/tickets')->middleware(RequireDevelopmentAdmin:
         Route::post('/', 'store');
         Route::get('/', 'index');
         Route::get('queue', 'queue');
+        Route::get('summary', 'summary');
         Route::get('{ticket}', 'show')->whereNumber('ticket');
         Route::get('{ticket}/attachment', 'attachment')->whereNumber('ticket');
         Route::post('{ticket}/claim', 'claim')->whereNumber('ticket');

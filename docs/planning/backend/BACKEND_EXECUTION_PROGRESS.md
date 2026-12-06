@@ -86,6 +86,8 @@ Messages operasional menerima satu lampiran privat per pesan dengan teks opsiona
 
 Histori pesan menyertakan metadata lampiran melalui satu query batch, dan daftar media percakapan tersedia dengan paginasi. Metadata berisi nama, ukuran byte dan tautan unduh tanpa isi file, mengikuti izin baca Messages terkini. Referensi MAIN-02, Percakapan Langsung dan Grup Task. Pint dan tes tiket/direct chat lulus **2 tes / 131 asersi** pada PHP 8.5.13. G02 tetap **IN PROGRESS**.
 
+Ringkasan tiket operasional untuk dashboard Admin/Pimpinan tersedia melalui API, dengan hitungan per status, penugasan aktif sendiri dan tautan antrean. Tiket login memakai scope LoginTicketAccess yang sama dengan antrean sehingga Leader hanya menghitung penugasannya. Referensi MAIN-01/03 dan Dashboard Admin/Pimpinan. Pint serta tes tiket biasa/login lulus **2 tes / 141 asersi** pada PHP 8.5.13. Ini belum mencakup seluruh dashboard, health checks, aktivitas dan katalog modul; G02 tetap **IN PROGRESS**.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.
