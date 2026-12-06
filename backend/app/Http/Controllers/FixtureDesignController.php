@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Design\DesignCapacity;
 use App\Services\FixturePortalPrincipal;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -12,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 
 final class FixtureDesignController extends Controller
 {
-    public function __construct(private FixturePortalPrincipal $principal) {}
+    public function __construct(private FixturePortalPrincipal $principal, private DesignCapacity $calendar) {}
 
     public function store(Request $request): JsonResponse
     {
@@ -388,23 +389,10 @@ final class FixtureDesignController extends Controller
 
     private function project(int $designer, array $policy, ?int $requestId): array
     {
-        $available = [];
         $start = CarbonImmutable::today(config('app.timezone'));
-        for ($offset = 0; $offset < 90; $offset++) {
-            $day = $start->addDays($offset);
-            $date = $day->toDateString();
-            $capacity = $this->capacity($day, $designer);
-            if ($capacity > 0) {
-                $available[$date] = $capacity;
-            }
-        }
-
         $booked = DB::table('fixture_design_allocations as slots')->join('fixture_design_requests as requests', 'requests.id', '=', 'slots.request_id')
             ->where('requests.designer_id', $designer)->where('slots.work_date', '>=', $start->toDateString())
-            ->selectRaw('slots.work_date, sum(slots.minutes) as minutes')->groupBy('slots.work_date')->pluck('minutes', 'work_date');
-        foreach ($available as $date => $minutes) {
-            $available[$date] = max(0, $minutes - ($booked[$date] ?? 0));
-        }
+            ->selectRaw('slots.work_date, sum(slots.minutes) as minutes')->groupBy('slots.work_date')->pluck('minutes', 'work_date')->all();
 
         $pending = DB::table('fixture_design_requests')->where('designer_id', $designer)->where('status', 'pending')
             ->where(function ($query) use ($policy, $requestId): void {
@@ -415,42 +403,20 @@ final class FixtureDesignController extends Controller
                     }
                 });
             })->when($requestId !== null, fn ($query) => $query->where('id', '!=', $requestId))
-            ->orderBy('quadrant')->orderBy('id')->pluck('minutes');
-        foreach ($pending as $minutes) {
-            $this->take($available, $minutes);
+            ->sum('minutes');
+        $slots = $this->calendar->project($start, fn (CarbonImmutable $day) => $this->capacity($day, $designer), $booked, (int) $pending, $policy['minutes']);
+        if ($slots === []) {
+            throw ValidationException::withMessages(['date' => 'No capacity in the fixture planning horizon.']);
         }
 
-        return $this->take($available, $policy['minutes']);
+        return $slots;
     }
 
     private function capacity(CarbonImmutable $day, int $designer): int
     {
         $config = config('app.design_fixture');
-        $date = $day->toDateString();
-        if ($day->isSunday() || in_array($date, $config['holidays'] ?? [], true)
-            || in_array($date, $config['unavailable'][$designer] ?? [], true)) {
-            return 0;
-        }
 
-        return $day->isSaturday() ? 300 : 420;
-    }
-
-    private function take(array &$available, int $minutes): array
-    {
-        $slots = [];
-        foreach ($available as $date => $remaining) {
-            $amount = min($remaining, $minutes);
-            if ($amount > 0) {
-                $slots[$date] = $amount;
-                $available[$date] -= $amount;
-                $minutes -= $amount;
-            }
-            if ($minutes === 0) {
-                return $slots;
-            }
-        }
-
-        throw ValidationException::withMessages(['date' => 'No capacity in the fixture planning horizon.']);
+        return $this->calendar->dayMinutes($day, $config['holidays'] ?? [], $config['unavailable'][$designer] ?? []);
     }
 
     private function target(array $slots, ?string $requested, int $designer): string

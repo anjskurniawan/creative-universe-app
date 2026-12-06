@@ -19,7 +19,7 @@ final class PortalDesignDraftController
     {
         $owner = $this->owner($this->sessions->current($request));
 
-        return response()->json($this->drafts($owner)->orderByDesc('updated_at')->orderByDesc('id')->paginate(25, [
+        return response()->json($this->drafts($owner)->whereNotExists($this->submitted())->orderByDesc('updated_at')->orderByDesc('id')->paginate(25, [
             'id', 'revision', 'title', 'stage', 'updated_at',
         ]));
     }
@@ -46,7 +46,7 @@ final class PortalDesignDraftController
     public function show(Request $request, int $draft): JsonResponse
     {
         $owner = $this->owner($this->sessions->current($request));
-        $stored = $this->drafts($owner)->where('id', $draft)->first();
+        $stored = $this->drafts($owner)->whereNotExists($this->submitted())->where('id', $draft)->first();
         abort_if($stored === null, 404);
 
         return response()->json($this->project($stored));
@@ -57,6 +57,7 @@ final class PortalDesignDraftController
         return $this->sessions->transaction($request, function (array $current) use ($request, $draft): JsonResponse {
             $owned = $this->drafts($this->owner($current))->where('id', $draft);
             abort_if($owned->doesntExist(), 404);
+            abort_if(DB::table('design_requests')->where('draft_id', $draft)->exists(), 409);
             $input = $this->validateDraft($request, ['revision' => ['required', 'integer', 'min:1']]);
             $revision = (int) $input['revision'];
             unset($input['revision']);
@@ -80,6 +81,11 @@ final class PortalDesignDraftController
     private function drafts(int $owner): Builder
     {
         return DB::table('design_request_drafts')->where('user_id', $owner);
+    }
+
+    private function submitted(): Builder
+    {
+        return DB::table('design_requests')->whereColumn('design_requests.draft_id', 'design_request_drafts.id');
     }
 
     private function validateDraft(Request $request, array $required): array

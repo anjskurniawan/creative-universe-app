@@ -19,6 +19,7 @@ use App\Http\Controllers\FixturePhotoController;
 use App\Http\Controllers\FixtureSupportController;
 use App\Http\Controllers\FixtureVideoController;
 use App\Http\Controllers\PortalDesignDraftController;
+use App\Http\Controllers\PortalDesignRequestController;
 use App\Http\Controllers\PortalDirectMessageController;
 use App\Http\Controllers\PortalLoginSupportController;
 use App\Http\Controllers\PortalNotificationController;
@@ -127,6 +128,16 @@ Route::prefix('api/portal/odcs/design/drafts')->name('portal.design.drafts.')
         Route::post('/', 'store');
         Route::get('{draft}', 'show')->whereNumber('draft');
         Route::patch('{draft}', 'update')->whereNumber('draft');
+    });
+
+Route::prefix('api/portal/odcs/design')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalDesignRequestController::class)->group(function () {
+        Route::get('drafts/{draft}/estimate', 'estimate')->whereNumber('draft');
+        Route::post('drafts/{draft}/submit', 'submit')->whereNumber('draft');
+        Route::get('requests', 'index')->name('portal.design.requests.index');
+        Route::get('requests/{design}', 'show')->whereNumber('design');
+        Route::patch('requests/{design}/target', 'updateTarget')->whereNumber('design');
+        Route::post('requests/{design}/acc', 'accept')->whereNumber('design');
     });
 
 // Fixture routes retain their separate testing-only gate.

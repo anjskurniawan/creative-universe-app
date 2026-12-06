@@ -143,6 +143,9 @@ final class PortalSessionController
         if ($this->access->canDraftDesign($current['role'])) {
             $home['design_drafts'] = route('portal.design.drafts.index', absolute: false);
         }
+        if (isset($home['design_drafts']) || $current['role'] === 'creative_designer') {
+            $home['design_requests'] = route('portal.design.requests.index', absolute: false);
+        }
 
         return response()->json($home);
     }

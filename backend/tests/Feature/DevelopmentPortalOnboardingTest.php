@@ -506,6 +506,63 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseCount('conversations', 0);
     }
 
+    public function test_design_capacity_counts_pending_briefs_and_revalidates_manual_target_at_acc(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-04 08:00:00 Asia/Jakarta'));
+        $this->setUpPortal();
+        $designer = $this->submitCreative('designer', 'employee-two');
+        $this->login('owner', 'employee-one');
+        $this->requestFrom('owner', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $this->login('outside', 'employee-three');
+        $this->requestFrom('outside', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $designer, 'creative_designer')->assertOk();
+        $root = '/api/portal/odcs/design';
+        $makeDraft = function (string $category, string $mode, ?string $date = null) use ($root, $designer): int {
+            return $this->requestFrom('owner', 'POST', "$root/drafts", [
+                'key' => (string) Str::uuid(), 'designer_id' => $designer, 'category_code' => $category,
+                'title' => 'Synthetic Design', 'brief' => 'Synthetic brief', 'mode' => $mode, 'requested_date' => $date,
+            ])->assertCreated()->json('id');
+        };
+        $manual = $makeDraft('demo-low', 'manual', '2026-12-04');
+        $this->requestFrom('owner', 'GET', "$root/drafts/$manual/estimate")->assertServiceUnavailable();
+        config(['app.development_design_calendar' => [
+            'holidays' => ['2026-12-07'], 'unavailable' => [$designer => ['2026-12-08']],
+            'categories' => [
+                'demo-low' => ['quadrant' => 3, 'minutes' => 120, 'revisions' => 1, 'designers' => [$designer]],
+                'demo-high' => ['quadrant' => 1, 'minutes' => 360, 'revisions' => 2, 'designers' => [$designer]],
+                'demo-long' => ['quadrant' => 3, 'minutes' => 300, 'revisions' => 2, 'designers' => [$designer]],
+            ],
+        ]]);
+        $this->requestFrom('outside', 'GET', "$root/drafts/$manual/estimate")->assertNotFound();
+        $this->requestFrom('owner', 'GET', "$root/drafts/$manual/estimate")->assertOk()
+            ->assertExactJson(['earliest_date' => '2026-12-04', 'manual_feasible' => true]);
+        $low = $this->requestFrom('owner', 'POST', "$root/drafts/$manual/submit", ['revision' => 1])->assertCreated()->json('id');
+        $this->requestFrom('owner', 'POST', "$root/drafts/$manual/submit", ['revision' => 1])->assertOk()->assertJsonPath('id', $low);
+        $this->requestFrom('owner', 'PATCH', "$root/drafts/$manual", ['revision' => 1, 'brief' => 'Modified'])->assertConflict();
+        $priority = $makeDraft('demo-high', 'auto');
+        $high = $this->requestFrom('owner', 'POST', "$root/drafts/$priority/submit", ['revision' => 1])->assertCreated()->json('id');
+        $this->assertDatabaseCount('design_request_allocations', 0);
+        $this->requestFrom('outside', 'GET', "$root/requests/$low")->assertNotFound();
+        $this->requestFrom('outside', 'GET', "$root/requests")->assertOk()->assertJsonPath('total', 0);
+        $this->requestFrom('designer', 'GET', "$root/requests?status=pending")->assertOk()->assertJsonPath('total', 2);
+        $this->requestFrom('designer', 'POST', "$root/requests/$low/acc")->assertUnprocessable()->assertJsonPath('earliest_date', '2026-12-05');
+        $this->assertDatabaseCount('design_request_allocations', 0);
+        $this->assertDatabaseCount('conversations', 0);
+        $this->assertDatabaseHas('design_requests', ['id' => $low, 'status' => 'pending']);
+        $this->requestFrom('designer', 'POST', "$root/requests/$high/acc")->assertOk()->assertJsonPath('status', 'queued');
+        $this->requestFrom('owner', 'PATCH', "$root/requests/$low/target", ['requested_date' => '2026-12-05'])->assertOk();
+        $accepted = $this->requestFrom('designer', 'POST', "$root/requests/$low/acc")->assertOk()->assertJsonPath('status', 'queued')->json('conversation_id');
+        $this->requestFrom('designer', 'POST', "$root/requests/$low/acc")->assertOk()->assertJsonPath('conversation_id', $accepted);
+        $this->assertDatabaseHas('design_request_allocations', ['design_request_id' => $low, 'work_date' => '2026-12-04', 'minutes' => 60]);
+        $this->assertDatabaseHas('design_request_allocations', ['design_request_id' => $low, 'work_date' => '2026-12-05', 'minutes' => 60]);
+        $long = $makeDraft('demo-long', 'manual', '2026-12-08');
+        $this->requestFrom('owner', 'GET', "$root/drafts/$long/estimate")->assertOk()
+            ->assertExactJson(['earliest_date' => '2026-12-09', 'manual_feasible' => false]);
+        $this->assertDatabaseCount('conversations', 2);
+        $this->assertDatabaseCount('fixture_design_requests', 0);
+    }
+
     private function setUpPortal(): void
     {
         $this->app->instance('env', 'local');
