@@ -7,8 +7,10 @@ use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 final class PortalSupportController
 {
@@ -25,8 +27,13 @@ final class PortalSupportController
                 'summary' => ['required', 'string', 'max:200'],
                 'description' => ['required', 'string', 'max:4000'],
                 'steps' => ['nullable', 'string', 'max:4000'],
-                'attachment' => ['missing'],
+                'attachment' => ['sometimes', 'required', 'file', 'max:20480'],
             ]) + ['steps' => null];
+            $file = $input['attachment'] ?? null;
+            unset($input['attachment']);
+            $filename = $file?->getClientOriginalName();
+            $bytes = $file === null ? null : file_get_contents($file->getRealPath());
+            abort_if($file !== null && ($bytes === false || $bytes === '' || mb_strlen($filename) > 255 || preg_match('/[\x00-\x1f\x7f]/', $filename)), 422);
             $input['key'] = strtolower($input['key']);
             $created = DB::table('support_tickets')->insertOrIgnore($input + [
                 'reporter_user_id' => $actor, 'created_at' => now(), 'updated_at' => now(),
@@ -37,7 +44,15 @@ final class PortalSupportController
                 abort_unless($value === $ticket->$field, 409);
             }
             if ($created) {
+                if ($file !== null) {
+                    DB::table('support_ticket_files')->insert(['ticket_id' => $ticket->id, 'filename' => $filename,
+                        'content_hash' => hash('sha256', $bytes), 'encoded_contents' => base64_encode($bytes)]);
+                }
                 DB::table('support_events')->insert(['ticket_id' => $ticket->id, 'actor_id' => $actor, 'status' => 'open', 'created_at' => now()]);
+            } else {
+                $stored = DB::table('support_ticket_files')->where('ticket_id', $ticket->id)->first();
+                abort_unless($file === null ? $stored === null : $stored !== null && $stored->filename === $filename
+                    && hash_equals($stored->content_hash, hash('sha256', $bytes)) && base64_decode($stored->encoded_contents, true) === $bytes, 409);
             }
 
             return response()->json(['id' => $ticket->id], $created ? 201 : 200);
@@ -78,6 +93,7 @@ final class PortalSupportController
         abort_if($row === null, 404);
         abort_unless($row->reporter_user_id === $current['user']->id || $this->staff($current), 404);
         $result = (array) $row;
+        $result['attachment'] = DB::table('support_ticket_files')->where('ticket_id', $ticket)->first(['filename']);
         $result['reporter_replied'] = $row->status === 'waiting' && DB::table('messages')
             ->where('conversation_id', $row->conversation_id)->where('sender_id', $row->reporter_user_id)
             ->where('id', '>', $row->waiting_after_message_id ?? 0)->exists();
@@ -97,6 +113,18 @@ final class PortalSupportController
     private function staff(array $current): bool
     {
         return in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true);
+    }
+
+    public function attachment(Request $request, int $ticket): Response
+    {
+        $this->show($request, $ticket);
+        $file = DB::table('support_ticket_files')->where('ticket_id', $ticket)->first();
+        abort_if($file === null, 404);
+        $bytes = base64_decode($file->encoded_contents, true);
+        abort_unless($bytes !== false && hash_equals($file->content_hash, hash('sha256', $bytes)), 500);
+
+        return response($bytes, 200, ['Content-Type' => 'application/octet-stream', 'X-Content-Type-Options' => 'nosniff'])
+            ->withHeaders(['Content-Disposition' => HeaderUtils::makeDisposition('attachment', $file->filename, 'evidence')]);
     }
 
     public function status(Request $request, int $ticket): JsonResponse

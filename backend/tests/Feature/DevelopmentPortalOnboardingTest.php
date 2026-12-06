@@ -90,6 +90,13 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('member', 'POST', "$root/$id/handoff-request", $handoff)->assertForbidden();
         $this->assertDatabaseHas('support_tickets', ['id' => $id, 'assignee_user_id' => $assignee, 'status' => 'processing']);
         $this->assertDatabaseCount('fixture_support_tickets', 0);
+        $fileInput = ['key' => (string) Str::uuid()] + $input;
+        $fileInput['attachment'] = UploadedFile::fake()->createWithContent('evidence.txt', 'Synthetic evidence');
+        $withFile = $this->requestFrom('member', 'POST', $root, $fileInput)->assertCreated()->json('id');
+        $this->assertSame('Synthetic evidence', $this->requestFrom('member', 'GET', "$root/$withFile/attachment")->assertOk()->getContent());
+        $this->requestFrom('other', 'GET', "$root/$withFile/attachment")->assertNotFound();
+        $fileInput['attachment'] = UploadedFile::fake()->createWithContent('evidence.txt', 'Different evidence');
+        $this->requestFrom('member', 'POST', $root, $fileInput)->assertConflict();
     }
 
     public function test_non_creative_onboarding_is_idempotent_and_rotates_the_limited_session(): void
