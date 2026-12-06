@@ -29,6 +29,7 @@ use App\Http\Controllers\PortalFormDraftController;
 use App\Http\Controllers\PortalLoginSupportController;
 use App\Http\Controllers\PortalMessageController;
 use App\Http\Controllers\PortalNotificationController;
+use App\Http\Controllers\PortalOperationsController;
 use App\Http\Controllers\PortalProductionIntakeController;
 use App\Http\Controllers\PortalRetailKvController;
 use App\Http\Controllers\PortalRetailOpeningController;
@@ -145,6 +146,9 @@ Route::prefix('api/portal/support/tickets')->middleware(RequireDevelopmentAdmin:
     });
 
 Route::get('api/portal/support/guides', [PortalSupportController::class, 'guides'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal');
+
+Route::get('api/portal/operations/activity', [PortalOperationsController::class, 'activity'])
     ->middleware(RequireDevelopmentAdmin::class.':app.development_portal');
 
 Route::prefix('api/portal/notifications')->name('portal.notifications.')
