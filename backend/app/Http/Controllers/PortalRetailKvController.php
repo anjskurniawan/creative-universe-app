@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,6 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class PortalRetailKvController
 {
+    private const REPORT_PERMISSION = 'retail.performance.view';
+
     public function __construct(private PortalSession $sessions, private PortalAccountAccess $accounts) {}
 
     public function index(Request $request): JsonResponse
@@ -156,6 +159,67 @@ final class PortalRetailKvController
 
             return response()->json(['deadline' => $data['deadline']]);
         });
+    }
+
+    public function reportAccess(Request $request, int $account): Response
+    {
+        $this->sessions->transaction($request, function (array $current) use ($request, $account): void {
+            $actor = $this->manager($current);
+            $input = $request->validate(['granted' => ['required', 'boolean']]);
+            abort_if(DB::table('users')->where('id', $account)->lockForUpdate()->value('id') === null, 404);
+            $active = $this->accounts->activePermission($account, self::REPORT_PERMISSION);
+            $existing = (clone $active)->lockForUpdate()->value('id');
+            $grant = (bool) $input['granted'];
+            if ($grant === ($existing !== null)) {
+                return;
+            }
+            if ($grant) {
+                abort_unless($this->accounts->activeAccounts()->where('users.id', $account)->exists(), 409);
+                DB::table('user_permissions')->insert(['user_id' => $account, 'permission' => self::REPORT_PERMISSION, 'granted_by_user_id' => $actor, 'granted_at' => now()]);
+            } else {
+                $active->update(['ended_at' => now()]);
+            }
+            $this->accounts->auditAdministration($account, $actor, $grant ? 'permission_granted' : 'permission_revoked', ['permission' => self::REPORT_PERMISSION, 'granted' => $grant]);
+        });
+
+        return response()->noContent();
+    }
+
+    public function performance(Request $request): JsonResponse
+    {
+        $current = $this->sessions->current($request);
+        abort_unless($current['state'] === 'completed' && (in_array($current['role'], PortalSession::CREATIVE_LEADERS, true)
+            || $this->accounts->activePermission($current['user']->id, self::REPORT_PERMISSION)->exists()), 403);
+        $period = $request->validate(['from' => ['required', 'date_format:Y-m-d'], 'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from']]);
+        $tasks = DB::table('retail_kv_tasks')->whereBetween('created_at', [$period['from'].' 00:00:00', $period['to'].' 23:59:59'])->get();
+        $statuses = $tasks->countBy('status');
+        $totals = ['on_time' => 0, 'sent_late' => 0, 'open_overdue' => 0, 'no_deadline' => 0];
+        $durations = [];
+        $today = CarbonImmutable::now('Asia/Jakarta')->toDateString();
+        foreach ($tasks as $task) {
+            if ($task->status === 'cancelled') {
+                continue;
+            }
+            if ($task->sent_at !== null) {
+                $durations[] = CarbonImmutable::parse($task->created_at)->diffInSeconds(CarbonImmutable::parse($task->sent_at));
+            }
+            if ($task->deadline === null) {
+                $totals['no_deadline']++;
+            } elseif ($task->sent_at !== null) {
+                $totals[substr($task->sent_at, 0, 10) <= $task->deadline ? 'on_time' : 'sent_late']++;
+            } elseif ($task->deadline < $today) {
+                $totals['open_overdue']++;
+            }
+        }
+        $queue = $tasks->whereNotIn('status', ['sent', 'cancelled'])->groupBy('status')->map(fn ($rows) => $rows->pluck('id')->values());
+
+        return response()->json($totals + [
+            'period' => $period, 'total' => $tasks->count(), 'statuses' => (object) $statuses->all(),
+            'cancelled' => $statuses->get('cancelled', 0),
+            'completion_ratio' => $tasks->isEmpty() ? null : $statuses->get('sent', 0) / $tasks->count(),
+            'average_completion_seconds' => $durations === [] ? null : array_sum($durations) / count($durations),
+            'active_queue' => (object) $queue->all(),
+        ]);
     }
 
     public function store(Request $request): JsonResponse

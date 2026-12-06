@@ -1245,6 +1245,12 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('manager', 'POST', "$root/$task/status", [
             'key' => (string) Str::uuid(), 'status' => 'sent', 'file_id' => $design, 'occurred_at' => now()->toDateTimeString(),
         ])->assertOk();
+        $report = '/api/portal/retail/performance?from=2000-01-01&to=2099-12-31';
+        $this->requestFrom('cc', 'GET', $report)->assertForbidden();
+        $this->requestFrom('manager', 'PUT', "/api/portal/retail/performance-access/$cc", ['granted' => true])->assertNoContent();
+        $this->requestFrom('cc', 'GET', $report)->assertOk()->assertJsonPath('total', 1)->assertJsonPath('no_deadline', 1);
+        $this->requestFrom('manager', 'PUT', "/api/portal/retail/performance-access/$cc", ['granted' => false])->assertNoContent();
+        $this->requestFrom('cc', 'GET', $report)->assertForbidden();
         $this->assertDatabaseCount('retail_kv_tasks', 1);
     }
 

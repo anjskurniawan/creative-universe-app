@@ -249,6 +249,12 @@ Route::prefix('api/portal/retail/tasks')->middleware(RequireDevelopmentAdmin::cl
         Route::patch('{task}/deadline', 'deadline')->whereNumber('task');
     });
 
+Route::prefix('api/portal/retail')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalRetailKvController::class)->group(function () {
+        Route::get('performance', 'performance');
+        Route::put('performance-access/{account}', 'reportAccess')->whereNumber('account');
+    });
+
 // Fixture routes retain their separate testing-only gate.
 Route::post('api/auth/doran/login', DoranFixtureLoginController::class)
     ->middleware([RequireLocalPortalFixture::class, 'throttle:20,1']);
