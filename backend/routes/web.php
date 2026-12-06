@@ -20,6 +20,7 @@ use App\Http\Controllers\FixtureSupportController;
 use App\Http\Controllers\FixtureVideoController;
 use App\Http\Controllers\PortalDesignDraftController;
 use App\Http\Controllers\PortalDesignRequestController;
+use App\Http\Controllers\PortalDesignWorkController;
 use App\Http\Controllers\PortalLoginSupportController;
 use App\Http\Controllers\PortalMessageController;
 use App\Http\Controllers\PortalNotificationController;
@@ -142,6 +143,16 @@ Route::prefix('api/portal/odcs/design')->middleware(RequireDevelopmentAdmin::cla
         Route::post('requests/{design}/resubmit', 'resubmit')->whereNumber('design');
         Route::patch('requests/{design}/target', 'updateTarget')->whereNumber('design');
         Route::post('requests/{design}/acc', 'accept')->whereNumber('design');
+    });
+
+Route::prefix('api/portal/odcs/design/requests/{design}')->where(['design' => '[0-9]+'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalDesignWorkController::class)->group(function () {
+        Route::post('start', 'start');
+        Route::get('outputs', 'outputs');
+        Route::post('outputs', 'submitOutput');
+        Route::post('review-spv', 'review');
+        Route::get('timing', 'timing');
     });
 
 // Fixture routes retain their separate testing-only gate.

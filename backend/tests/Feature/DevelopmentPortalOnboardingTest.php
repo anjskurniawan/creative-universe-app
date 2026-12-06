@@ -631,6 +631,69 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('owner', 'POST', $messages, array_replace($payload, ['client_send_id' => (string) Str::uuid()]))->assertForbidden();
     }
 
+    public function test_design_work_timer_and_spv_revisions_preserve_the_first_delivery_sla(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-04 08:00:00 Asia/Jakarta'));
+        $this->setUpPortal();
+        $designer = $this->submitCreative('designer', 'employee-one');
+        $spv = $this->submitCreative('spv', 'employee-two');
+        $this->login('owner', 'employee-three');
+        $this->requestFrom('owner', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $designer, 'creative_designer')->assertOk();
+        $this->approve('admin', $spv, 'spv')->assertOk();
+        config(['app.development_design_calendar' => [
+            'holidays' => [], 'categories' => [
+                'demo-long' => ['quadrant' => 1, 'minutes' => 480, 'revisions' => 1, 'designers' => [$designer]],
+                'demo-short' => ['quadrant' => 2, 'minutes' => 120, 'revisions' => 1, 'designers' => [$designer]],
+            ],
+        ]]);
+        $root = '/api/portal/odcs/design';
+        $queue = function (string $category) use ($root, $designer): string {
+            $draft = $this->requestFrom('owner', 'POST', "$root/drafts", [
+                'key' => (string) Str::uuid(), 'designer_id' => $designer, 'category_code' => $category,
+                'title' => 'Synthetic work', 'brief' => 'Synthetic work scope', 'mode' => 'auto',
+            ])->assertCreated()->json('id');
+            $id = $this->requestFrom('owner', 'POST', "$root/drafts/$draft/submit", ['revision' => 1])->assertCreated()->json('id');
+            $task = "$root/requests/$id";
+            $this->requestFrom('designer', 'POST', "$task/acc")->assertOk();
+
+            return $task;
+        };
+        $first = $queue('demo-long');
+        $second = $queue('demo-short');
+        $firstId = (int) basename($first);
+        $this->requestFrom('owner', 'POST', "$first/start")->assertForbidden();
+        $this->requestFrom('designer', 'POST', "$second/start")->assertConflict();
+        $this->requestFrom('designer', 'POST', "$first/start")->assertOk()->assertJsonPath('sla_due_at', '2026-12-05 03:00:00');
+        $this->requestFrom('designer', 'POST', "$first/start")->assertOk();
+        $this->assertDatabaseCount('design_work_sessions', 1);
+
+        $this->travel(1)->hour();
+        $output = ['key' => (string) Str::uuid(), 'output' => 'Synthetic unpublished output'];
+        $this->requestFrom('designer', 'POST', "$first/outputs", $output)->assertCreated()->assertJsonPath('status', 'spv_review')
+            ->assertJsonPath('first_delivered_at', null);
+        $this->requestFrom('designer', 'POST', "$first/outputs", $output)->assertOk()->assertJsonPath('output_version', 1);
+        $this->requestFrom('owner', 'GET', "$first/outputs")->assertOk()->assertJsonPath('total', 0);
+        $this->requestFrom('spv', 'GET', "$first/outputs")->assertOk()->assertJsonPath('total', 1);
+        $secondDue = $this->requestFrom('designer', 'POST', "$second/start")->assertOk()->json('sla_due_at');
+        $this->requestFrom('admin', 'POST', "$first/review-spv", ['version' => 1, 'decision' => 'approve'])->assertForbidden();
+        $this->requestFrom('spv', 'POST', "$first/review-spv", ['version' => 1, 'decision' => 'revise', 'reason' => 'Clarify typography'])
+            ->assertOk()->assertJsonPath('status', 'spv_revision')->assertJsonPath('first_delivered_at', null);
+        $this->requestFrom('designer', 'GET', "$second/timing")->assertOk()->assertJsonPath('status', 'paused')
+            ->assertJsonPath('sla_due_at', $secondDue)->assertJsonPath('work_sessions.data.0.trigger_design_id', $firstId);
+        $this->requestFrom('designer', 'POST', "$second/start")->assertConflict();
+        $this->requestFrom('designer', 'POST', "$first/start")->assertOk()->assertJsonPath('sla_due_at', '2026-12-05 03:00:00');
+        $this->requestFrom('designer', 'POST', "$first/outputs", ['key' => (string) Str::uuid(), 'output' => 'Synthetic corrected output'])
+            ->assertCreated()->assertJsonPath('output_version', 2);
+        $this->requestFrom('spv', 'POST', "$first/review-spv", ['version' => 1, 'decision' => 'approve'])->assertConflict();
+        $this->requestFrom('spv', 'POST', "$first/review-spv", ['version' => 2, 'decision' => 'approve'])->assertOk()
+            ->assertJsonPath('status', 'orderer_review')->assertJsonPath('first_delivered_version', 2)->assertJsonPath('sla_met', true);
+        $this->requestFrom('owner', 'GET', "$first/outputs")->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.version', 2);
+        $this->requestFrom('designer', 'POST', "$second/start")->assertOk()->assertJsonPath('sla_due_at', $secondDue);
+        $this->assertSame(1, DB::table('design_work_sessions')->whereNotNull('active_designer_id')->count());
+    }
+
     private function setUpPortal(): void
     {
         $this->app->instance('env', 'local');

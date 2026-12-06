@@ -16,6 +16,20 @@ final class DesignCapacity
         return $day->isSaturday() ? 300 : 420;
     }
 
+    public function shiftStart(CarbonImmutable $day, CarbonImmutable $now): CarbonImmutable
+    {
+        return $now->max($day->setHour(8));
+    }
+
+    public function remainingMinutes(CarbonImmutable $day, CarbonImmutable $start, array $holidays, array $unavailable): int
+    {
+        $daily = $this->dayMinutes($day, $holidays, $unavailable);
+        $end = $day->setHour($day->isSaturday() ? 14 : 16);
+
+        // Break timing is flexible. Reserve the full break while actual break time is unavailable.
+        return max(0, min($daily, (int) floor($start->diffInMinutes($end)) - 60));
+    }
+
     /** @return array<string, int> */
     public function project(CarbonImmutable $start, callable $capacity, array $booked, int $pendingMinutes, int $minutes): array
     {

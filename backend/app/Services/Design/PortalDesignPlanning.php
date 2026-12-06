@@ -40,19 +40,28 @@ final class PortalDesignPlanning
                 $pendingMinutes += $other['minutes'];
             }
         }
-        $slots = $this->capacity->project($start, function (CarbonImmutable $day) use ($now, $start, $calendar, $unavailable): int {
-            $daily = $this->capacity->dayMinutes($day, $calendar['holidays'], $unavailable);
-            if ($daily === 0 || ! $day->isSameDay($start)) {
-                return $daily;
-            }
-            $end = $day->setHour($day->isSaturday() ? 14 : 16);
-            $workStart = $now->max($day->setHour(8));
-
-            // Keep the full flexible break in today's estimate because break time is not recorded.
-            return max(0, min($daily, (int) floor($workStart->diffInMinutes($end)) - 60));
-        }, $booked, $pendingMinutes, $policy['minutes']);
+        $slots = $this->capacity->project($start, fn (CarbonImmutable $day): int => $this->capacity->remainingMinutes(
+            $day, $this->capacity->shiftStart($day, $now), $calendar['holidays'], $unavailable,
+        ), $booked, $pendingMinutes, $policy['minutes']);
 
         return ['earliest_date' => array_key_last($slots), 'slots' => $slots, 'policy' => $policy];
+    }
+
+    public function dueAt(int $designer, int $minutes, CarbonImmutable $started): CarbonImmutable
+    {
+        $calendar = config('app.development_design_calendar');
+        $holidays = $calendar['holidays'] ?? null;
+        $unavailable = $calendar['unavailable'][$designer] ?? [];
+        abort_unless(is_array($holidays) && is_array($unavailable), 503, 'Design planning is not configured.');
+        $now = $started->setTimezone('Asia/Jakarta');
+        $first = $now->startOfDay();
+        $slots = $this->capacity->project($first, fn (CarbonImmutable $day): int => $this->capacity->remainingMinutes(
+            $day, $this->capacity->shiftStart($day, $now), $holidays, $unavailable,
+        ), [], 0, $minutes);
+        abort_if($slots === [], 409, 'The SLA exceeds the configured planning horizon.');
+        $last = CarbonImmutable::parse(array_key_last($slots), 'Asia/Jakarta');
+
+        return $this->capacity->shiftStart($last, $now)->addMinutes(end($slots) + 60)->utc();
     }
 
     private function policy(mixed $value): ?array

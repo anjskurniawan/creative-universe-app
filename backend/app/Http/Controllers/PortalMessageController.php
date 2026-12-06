@@ -161,7 +161,7 @@ final class PortalMessageController
         $members = DB::table('conversation_members')->where('conversation_id', $conversation)->where('user_id', '<>', $actor);
         if ($type === 'design') {
             $assignment = $this->access->designAssignment($conversation);
-            abort_unless($assignment?->status === 'queued', 403);
+            abort_unless(in_array($assignment?->status, ['queued', 'working', 'paused', 'spv_review', 'spv_revision', 'orderer_review'], true), 403);
             $members->where('user_id', $actor === $assignment->designer_id ? $assignment->user_id : $assignment->designer_id);
         }
         $recipient = $members->first(['user_id', 'muted_at']);
