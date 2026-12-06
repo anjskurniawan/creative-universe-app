@@ -89,6 +89,9 @@ Route::patch('api/portal/account/department', [PortalAccountLifecycleController:
 Route::prefix('api/portal/account')->name('portal.account.')
     ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
     ->controller(PortalAccountController::class)->group(function () {
+        Route::get('photo', 'photo');
+        Route::post('photo', 'replacePhoto');
+        Route::delete('photo', 'removePhoto');
         Route::get('/', 'profile')->name('profile');
         Route::patch('/', 'updateProfile');
         Route::get('preferences', 'preferences');

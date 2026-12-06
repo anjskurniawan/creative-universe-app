@@ -22,6 +22,51 @@ final class PortalAccountController
         return response()->json($this->profileFields($current));
     }
 
+    public function photo(Request $request): Response
+    {
+        $current = $this->fullAccess($this->sessions->current($request));
+        $photo = DB::table('portal_profile_photos')->where('user_id', $current['user']->id)->first();
+        abort_if($photo === null, 404);
+        $bytes = base64_decode($photo->encoded_contents, true);
+        abort_unless($bytes !== false && hash_equals($photo->content_hash, hash('sha256', $bytes)), 500);
+
+        return response($bytes, 200, [
+            'Content-Type' => $photo->mime_type, 'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function replacePhoto(Request $request): Response
+    {
+        $this->sessions->transaction($request, function (array $current) use ($request): void {
+            $this->fullAccess($current);
+            $file = $request->validate(['photo' => ['required', 'file', 'mimes:jpg,jpeg,png']])['photo'];
+            $bytes = file_get_contents($file->getRealPath());
+            abort_if($bytes === false || $bytes === '', 422);
+            $mime = $file->getMimeType();
+            abort_unless(in_array($mime, ['image/jpeg', 'image/png'], true), 422);
+            DB::table('portal_profile_photos')->updateOrInsert(['user_id' => $current['user']->id], [
+                'mime_type' => $mime, 'encoded_contents' => base64_encode($bytes),
+                'content_hash' => hash('sha256', $bytes), 'updated_at' => now(),
+            ]);
+            $this->devices->audit('portal_photo_updated', $current['user']->id, $current['provider']);
+        });
+
+        return response()->noContent();
+    }
+
+    public function removePhoto(Request $request): Response
+    {
+        $this->sessions->transaction($request, function (array $current): void {
+            $this->fullAccess($current);
+            if (DB::table('portal_profile_photos')->where('user_id', $current['user']->id)->delete() > 0) {
+                $this->devices->audit('portal_photo_removed', $current['user']->id, $current['provider']);
+            }
+        });
+
+        return response()->noContent();
+    }
+
     public function updateProfile(Request $request): JsonResponse
     {
         $profile = $this->sessions->transaction($request, function (array $current) use ($request): array {

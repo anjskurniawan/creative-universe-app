@@ -1401,6 +1401,27 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('manager', 'GET', "$root/$task")->assertOk()->assertJsonPath('history.2.details.payload.note', 'Request withdrawn');
     }
 
+    public function test_portal_profile_photo_replace_and_remove_keep_previous_photo_on_failure(): void
+    {
+        $this->setUpPortal();
+        $this->login('member', 'employee-one');
+        $this->requestFrom('member', 'GET', '/api/portal/account/photo')->assertForbidden();
+        $this->requestFrom('member', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $photo = '/api/portal/account/photo';
+        $this->requestFrom('member', 'GET', $photo)->assertNotFound();
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWZ0AAAAASUVORK5CYII=', true);
+        $this->requestFrom('member', 'POST', $photo, ['photo' => UploadedFile::fake()->createWithContent('portrait.png', $png)])->assertNoContent();
+        $original = $this->requestFrom('member', 'GET', $photo)->assertOk()->assertHeader('Content-Type', 'image/png')->getContent();
+        $this->requestFrom('member', 'POST', $photo, ['photo' => UploadedFile::fake()->createWithContent('invalid.txt', 'not an image')])->assertUnprocessable();
+        $this->assertSame($original, $this->requestFrom('member', 'GET', $photo)->assertOk()->getContent());
+        $replacement = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7XcAAAAASUVORK5CYII=', true);
+        $this->requestFrom('member', 'POST', $photo, ['photo' => UploadedFile::fake()->createWithContent('replacement.png', $replacement)])->assertNoContent();
+        $this->assertSame($replacement, $this->requestFrom('member', 'GET', $photo)->assertOk()->getContent());
+        $this->requestFrom('member', 'DELETE', $photo)->assertNoContent();
+        $this->requestFrom('member', 'DELETE', $photo)->assertNoContent();
+        $this->requestFrom('member', 'GET', $photo)->assertNotFound();
+    }
+
     private function setUpDesignReviewTeam(): int
     {
         $this->setUpPortal();
