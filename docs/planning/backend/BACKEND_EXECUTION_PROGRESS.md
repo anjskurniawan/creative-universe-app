@@ -42,6 +42,8 @@ Tes akses file KV kini memverifikasi bahwa akun CC dapat mengunduh setelah ditam
 
 Tes pergantian Designer membuktikan akses task, file dan tujuan notifikasi Designer lama dicabut, Designer baru dapat membaca versi sebelumnya dan mengunggah versi berikutnya, serta histori menyimpan perubahan penugasan. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter "test_retail_kv_|FixtureRetail"` lulus **7 tes / 186 asersi**. G06 masih IN PROGRESS, dengan regresi penutupan goal dan pemeriksaan kebutuhan tersisa.
 
+Tes tambahan membuktikan laporan mengikuti deadline terbaru, perubahan deadline tersimpan pada histori, pembatalan idempoten oleh Leader, dan task batal terpisah dari hitungan tepat waktu maupun terlambat. Tes terarah Retail lulus **8 tes / 220 asersi**. G06 tetap IN PROGRESS.
+
 Deferred pasca-M1: full MySQL acceptance, staging/provider resmi, security/performance lanjutan, backup/restore, production readiness. Blocker fungsional yang benar-benar belum teratasi tetap tercatat dan menahan goal terkait.
 
 ## Baseline Codex Cloud

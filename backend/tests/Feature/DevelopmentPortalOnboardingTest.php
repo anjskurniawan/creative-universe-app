@@ -1332,6 +1332,41 @@ class DevelopmentPortalOnboardingTest extends TestCase
             ->assertJsonPath('history.2.details.assignees.before', [$first])->assertJsonPath('history.2.details.assignees.after', [$second]);
     }
 
+    public function test_retail_kv_deadline_history_and_cancelled_report_counts(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-06 10:00:00 Asia/Jakarta'));
+        $this->setUpPortal();
+        $manager = $this->submitCreative('manager', 'employee-one');
+        $designer = $this->submitCreative('designer', 'employee-two');
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $this->approve('admin', $designer, 'creative_designer')->assertOk();
+        $store = $this->requestFrom('manager', 'POST', '/api/portal/retail/stores', [
+            'key' => (string) Str::uuid(), 'name' => 'Report branch', 'location' => 'Semarang',
+        ])->assertCreated()->json('id');
+        $root = '/api/portal/retail/tasks';
+        $task = $this->requestFrom('manager', 'POST', $root, [
+            'key' => (string) Str::uuid(), 'store_id' => $store, 'deadline' => '2026-12-05',
+            'vendor_id' => DB::table('retail_vendors')->where('code', 'mireco')->value('id'), 'assignees' => [$designer],
+        ])->assertCreated()->json('id');
+        $report = '/api/portal/retail/performance?from=2026-12-06&to=2026-12-06';
+        $this->requestFrom('manager', 'GET', $report)->assertOk()->assertJsonPath('open_overdue', 1)->assertJsonPath('cancelled', 0);
+        $deadline = ['deadline' => '2026-12-07', 'note' => 'Agreed change'];
+        $this->requestFrom('designer', 'PATCH', "$root/$task/deadline", $deadline)->assertForbidden();
+        $this->requestFrom('manager', 'PATCH', "$root/$task/deadline", $deadline)->assertOk();
+        $this->requestFrom('manager', 'GET', $report)->assertOk()->assertJsonPath('open_overdue', 0);
+        $this->requestFrom('manager', 'GET', "$root/$task")->assertOk()
+            ->assertJsonPath('history.1.details.previous', '2026-12-05')->assertJsonPath('history.1.details.current', '2026-12-07');
+        $cancel = ['key' => (string) Str::uuid(), 'status' => 'cancelled', 'note' => 'Request withdrawn'];
+        $this->requestFrom('designer', 'POST', "$root/$task/status", $cancel)->assertForbidden();
+        $this->requestFrom('manager', 'POST', "$root/$task/status", $cancel)->assertOk();
+        $this->requestFrom('manager', 'POST', "$root/$task/status", $cancel)->assertOk();
+        $this->requestFrom('manager', 'PATCH', "$root/$task/deadline", $deadline)->assertConflict();
+        $this->requestFrom('manager', 'GET', $report)->assertOk()->assertJsonPath('total', 1)
+            ->assertJsonPath('cancelled', 1)->assertJsonPath('open_overdue', 0)->assertJsonPath('on_time', 0)->assertJsonPath('sent_late', 0);
+        $this->requestFrom('manager', 'GET', "$root/$task")->assertOk()->assertJsonPath('history.2.details.payload.note', 'Request withdrawn');
+    }
+
     private function setUpDesignReviewTeam(): int
     {
         $this->setUpPortal();
