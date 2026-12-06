@@ -220,13 +220,24 @@ final class PortalRetailKvController
             }
         }
         $queue = $tasks->whereNotIn('status', ['sent', 'cancelled'])->groupBy('status')->map(fn ($rows) => $rows->pluck('id')->values());
+        $lastChanges = DB::table('retail_kv_events')->whereIn('task_id', $tasks->pluck('id'))->where('type', 'status')
+            ->orderByDesc('id')->get(['task_id', 'created_at'])->unique('task_id')->keyBy('task_id');
+        $waiting = $tasks->whereNotIn('status', ['sent', 'cancelled'])->groupBy('status')->map(function ($rows) use ($lastChanges): array {
+            $durations = $rows->map(function ($task) use ($lastChanges): float {
+                $started = $lastChanges->get($task->id)?->created_at ?? $task->created_at;
+
+                return max(0, CarbonImmutable::parse($started)->diffInSeconds(now()));
+            });
+
+            return ['task_ids' => $rows->pluck('id')->values(), 'average_wait_seconds' => $durations->avg()];
+        });
 
         return response()->json($totals + [
             'period' => $period, 'total' => $tasks->count(), 'statuses' => (object) $statuses->all(),
             'cancelled' => $statuses->get('cancelled', 0),
             'completion_ratio' => $tasks->isEmpty() ? null : $statuses->get('sent', 0) / $tasks->count(),
             'average_completion_seconds' => $durations === [] ? null : array_sum($durations) / count($durations),
-            'active_queue' => (object) $queue->all(),
+            'active_queue' => (object) $queue->all(), 'waiting_by_status' => (object) $waiting->all(),
         ]);
     }
 

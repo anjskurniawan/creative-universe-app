@@ -1254,8 +1254,20 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('manager', 'POST', "$root/$task/status", [
             'key' => (string) Str::uuid(), 'status' => 'design_approved', 'file_id' => $design, 'occurred_at' => now()->toDateTimeString(),
         ])->assertOk();
+        $replacement = $this->requestFrom('designer', 'POST', "$root/$task/files", [
+            'key' => (string) Str::uuid(), 'kind' => 'design', 'file' => UploadedFile::fake()->createWithContent('design-v2.txt', 'revised design'),
+        ])->assertCreated()->json('id');
         $this->requestFrom('manager', 'POST', "$root/$task/status", [
             'key' => (string) Str::uuid(), 'status' => 'sent', 'file_id' => $design, 'occurred_at' => now()->toDateTimeString(),
+        ])->assertConflict();
+        $this->requestFrom('manager', 'POST', "$root/$task/status", [
+            'key' => (string) Str::uuid(), 'status' => 'sent', 'file_id' => $replacement, 'occurred_at' => now()->toDateTimeString(),
+        ])->assertConflict();
+        $this->requestFrom('manager', 'POST', "$root/$task/status", [
+            'key' => (string) Str::uuid(), 'status' => 'design_approved', 'file_id' => $replacement, 'occurred_at' => now()->toDateTimeString(),
+        ])->assertOk();
+        $this->requestFrom('manager', 'POST', "$root/$task/status", [
+            'key' => (string) Str::uuid(), 'status' => 'sent', 'file_id' => $replacement, 'occurred_at' => now()->toDateTimeString(),
         ])->assertOk();
         $report = '/api/portal/retail/performance?from=2000-01-01&to=2099-12-31';
         $this->requestFrom('cc', 'GET', $report)->assertForbidden();
