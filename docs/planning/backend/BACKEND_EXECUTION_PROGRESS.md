@@ -78,6 +78,8 @@ Petugas aktif dapat meminta pengalihan dengan alasan/ringkasan internal dan UUID
 
 Intake tiket biasa menerima satu bukti privat maksimal 20 MiB sesuai Help and Support. Development menyimpan isi pada database dengan hash; unduhan memeriksa izin detail dan integritas, memakai attachment/octet-stream. Retry memeriksa nama dan isi file. Referensi MAIN-02/03; kebijakan penyimpanan resmi tetap OD-08. Pint dan tes alur tiket/file lulus **1 tes / 61 asersi** pada PHP 8.5.13. G02 tetap **IN PROGRESS**.
 
+Regresi integrasi setelah fitur tiket lulus **130 tes / 2.923 asersi** (`vendor/bin/phpunit --do-not-cache-result`, PHP 8.5.13/SQLite). Skenario kegagalan pembukaan chat membuktikan penugasan, conversation dan histori klaim di-rollback bersama. Pint lulus dan lima migrasi tiket `094500`–`094900` berhasil diterapkan pada database development terisolasi. G02 tetap **IN PROGRESS**; berikutnya filter/penugasan antrean lengkap, konteks objek, panduan, lampiran Messages dan dashboard/katalog modul.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.

@@ -60,6 +60,12 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('other', 'GET', "$root/$id")->assertNotFound();
         $this->requestFrom('member', 'GET', $root)->assertOk()->assertJsonPath('data.0.id', $id);
         $this->assertDatabaseCount('support_events', 1);
+        DB::unprepared("CREATE TRIGGER reject_support_conversation BEFORE INSERT ON conversation_members BEGIN SELECT RAISE(ABORT, 'synthetic chat failure'); END");
+        $this->requestFrom('admin', 'POST', "$root/$id/claim")->assertInternalServerError();
+        $this->assertDatabaseHas('support_tickets', ['id' => $id, 'status' => 'open', 'assignee_user_id' => null, 'conversation_id' => null]);
+        $this->assertDatabaseCount('conversations', 0);
+        $this->assertDatabaseCount('support_events', 1);
+        DB::unprepared('DROP TRIGGER reject_support_conversation');
         $conversation = $this->requestFrom('admin', 'POST', "$root/$id/claim")->assertCreated()->json('conversation_id');
         $this->requestFrom('admin', 'POST', "$root/$id/claim")->assertOk()->assertJsonPath('conversation_id', $conversation);
         $this->requestFrom('member', 'POST', "/api/portal/messages/conversations/$conversation/messages", ['client_send_id' => (string) Str::uuid(), 'body' => 'Synthetic reply'])->assertCreated();
