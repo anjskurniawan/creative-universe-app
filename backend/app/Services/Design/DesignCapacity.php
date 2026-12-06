@@ -31,7 +31,7 @@ final class DesignCapacity
     }
 
     /** @return array<string, int> */
-    public function project(CarbonImmutable $start, callable $capacity, array $booked, int $pendingMinutes, int $minutes): array
+    public function project(CarbonImmutable $start, callable $capacity, array $booked, int $pendingMinutes, int $minutes, bool $canSplit = true): array
     {
         $slots = [];
         for ($offset = 0; $offset < 90; $offset++) {
@@ -40,7 +40,8 @@ final class DesignCapacity
             $available = max(0, $capacity($day) - ($booked[$date] ?? 0));
             $ahead = min($available, $pendingMinutes);
             $pendingMinutes -= $ahead;
-            $take = min($available - $ahead, $minutes);
+            $free = $available - $ahead;
+            $take = $canSplit || $free >= $minutes ? min($free, $minutes) : 0;
             if ($take > 0) {
                 $slots[$date] = $take;
                 $minutes -= $take;

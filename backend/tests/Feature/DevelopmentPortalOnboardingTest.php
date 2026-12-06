@@ -707,10 +707,34 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseCount('design_orderer_reviews', 1);
         $this->assertDatabaseHas('notifications', ['event_key' => "design:$firstId:2:design_output_decided", 'target' => (string) $firstId]);
 
+        $estimate = ['version' => 2, 'minutes' => 600, 'can_split' => true];
+        $this->requestFrom('owner', 'POST', "$first/estimate-minor", $estimate)->assertForbidden();
+        $this->requestFrom('designer', 'POST', "$first/estimate-minor", ['version' => 1] + $estimate)->assertConflict();
+        $this->requestFrom('designer', 'POST', "$first/estimate-minor", ['can_split' => false] + $estimate)->assertConflict();
+        $revisionId = $this->requestFrom('designer', 'POST', "$first/estimate-minor", $estimate)->assertCreated()
+            ->assertJsonPath('planned_start_date', '2026-12-04')->assertJsonPath('estimated_date', '2026-12-07')->json('id');
+        $this->requestFrom('designer', 'POST', "$first/estimate-minor", $estimate)->assertOk()->assertJsonPath('id', $revisionId);
+        $this->requestFrom('designer', 'POST', "$first/estimate-minor", ['minutes' => 90] + $estimate)->assertConflict();
+        $this->assertDatabaseHas('design_revision_allocations', ['revision_id' => $revisionId, 'work_date' => '2026-12-05', 'minutes' => 180]);
+        $this->requestFrom('designer', 'POST', "$first/start")->assertConflict();
+
         $this->requestFrom('designer', 'POST', "$second/outputs", ['key' => (string) Str::uuid(), 'output' => 'Second result'])->assertCreated();
         $approve = ['version' => 1, 'decision' => 'approve'];
         $this->requestFrom('spv', 'POST', "$second/review-spv", $approve)->assertOk();
-        $third = $queue('demo-short');
+        $third = $queue('demo-long');
+        $this->requestFrom('designer', 'POST', "$third/start")->assertConflict();
+        $this->requestFrom('designer', 'POST', "$first/start")->assertOk()->assertJsonPath('sla_due_at', '2026-12-05 03:00:00');
+        $this->requestFrom('designer', 'GET', "$first/timing")->assertOk()->assertJsonPath('work_sessions.data.0.kind', 'orderer_revision')
+            ->assertJsonPath('work_sessions.data.0.revision_id', $revisionId);
+        $this->requestFrom('designer', 'POST', "$first/outputs", ['key' => (string) Str::uuid(), 'output' => 'Minor result'])->assertCreated()
+            ->assertJsonPath('output_version', 3);
+        $this->requestFrom('owner', 'GET', "$first/outputs")->assertOk()->assertJsonPath('data.0.version', 2);
+        $this->requestFrom('spv', 'POST', "$first/review-spv", ['version' => 3] + $approve)->assertOk()->assertJsonPath('first_delivered_version', 2);
+        $this->requestFrom('owner', 'GET', "$first/outputs")->assertOk()->assertJsonPath('data.1.resolved_output_version', 3);
+        $this->requestFrom('owner', 'POST', "$first/review-orderer", ['version' => 3] + $minor)->assertOk()->assertJsonPath('status', 'replacement');
+        $this->requestFrom('designer', 'GET', "$first/outputs")->assertOk()->assertJsonPath('data.0.orderer_outcome', 'minor_over_quota');
+        $this->requestFrom('designer', 'POST', "$first/estimate-minor", ['version' => 3] + $estimate)->assertConflict();
+
         $this->requestFrom('designer', 'POST', "$third/start")->assertOk();
         $this->requestFrom('designer', 'POST', "$third/outputs", ['key' => (string) Str::uuid(), 'output' => 'Third result'])->assertCreated();
         $this->requestFrom('spv', 'POST', "$third/review-spv", $approve)->assertOk();
@@ -720,7 +744,7 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('owner', 'POST', "$second/review-orderer", $approve)->assertConflict();
         $this->requestFrom('owner', 'GET', "$second/timing")->assertOk()->assertJsonPath('status', 'orderer_review');
         $this->requestFrom('owner', 'POST', "$third/review-orderer", $approve)->assertOk()->assertJsonPath('status', 'handoff');
-        $this->assertDatabaseCount('design_orderer_reviews', 2);
+        $this->assertDatabaseCount('design_orderer_reviews', 3);
     }
 
     private function setUpPortal(): void
