@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Retail\RetailOpeningProgress;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -169,16 +170,7 @@ trait FixtureRetailBranding
 
     private function openingMetrics(Collection $stages, stdClass $opening): array
     {
-        $required = $stages->filter(fn ($s) => $s->required && $s->status !== 'not_applicable');
-        $today = now()->toDateString();
-        $progress = $required->isEmpty() ? null : (int) floor(100 * $required->where('status', 'complete')->count() / $required->count());
-
-        return [
-            'progress' => $progress,
-            'in_progress' => $progress !== 100 && $stages->whereIn('status', ['active', 'complete'])->isNotEmpty(),
-            'overdue' => $opening->status !== 'cancelled' && (($opening->actual === null && $opening->scheduled !== null && $opening->scheduled < $today)
-                || $stages->contains(fn ($s) => $s->due !== null && $s->due < $today && ! in_array($s->status, ['complete', 'not_applicable'], true))),
-        ];
+        return RetailOpeningProgress::calculate($stages, $opening, now()->toDateString());
     }
 
     private function brandingEvent(int $store, ?int $opening, int $actor, array $details): void

@@ -9,6 +9,8 @@ final class PortalAccountAccess
 {
     public const HRD_ASSESSMENT = 'assessment.hrd';
 
+    public const RETAIL_BRANDING_VIEW = 'retail.branding.view';
+
     public function canOrderOdcs(string $role): bool
     {
         return in_array($role, ['member', 'admin', ...PortalSession::CREATIVE_LEADERS], true);
@@ -102,6 +104,12 @@ final class PortalAccountAccess
     public function activePermission(int $user, string $permission): Builder
     {
         return DB::table('user_permissions')->where(['user_id' => $user, 'permission' => $permission])->whereNull('ended_at');
+    }
+
+    public function canViewRetailBranding(array $current): bool
+    {
+        return $current['state'] === 'completed' && (in_array($current['role'], PortalSession::CREATIVE_LEADERS, true)
+            || $this->activePermission($current['user']->id, self::RETAIL_BRANDING_VIEW)->exists());
     }
 
     public function auditAccess(int $user, ?int $actor, string $before, string $after, ?string $reason = null, ?string $effective = null): void

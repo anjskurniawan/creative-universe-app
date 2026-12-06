@@ -1149,6 +1149,58 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseCount('fixture_retail_stores', 0);
     }
 
+    public function test_retail_openings_track_reschedules_stages_and_unique_monthly_store_counts(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-06 08:00:00 Asia/Jakarta'));
+        $this->setUpPortal();
+        $manager = $this->submitCreative('manager', 'employee-one');
+        $spv = $this->submitCreative('spv', 'employee-two');
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $this->approve('admin', $spv, 'spv')->assertOk();
+        $root = '/api/portal/retail';
+        $store = $this->requestFrom('manager', 'POST', "$root/stores", [
+            'key' => (string) Str::uuid(), 'name' => 'Synthetic Store', 'location' => 'Jakarta Mall',
+        ])->assertCreated()->json('id');
+        $this->requestFrom('spv', 'GET', "$root/stores?unscheduled=1")->assertOk()->assertJsonPath('data.0.id', $store);
+        $payload = ['key' => (string) Str::uuid(), 'scheduled' => '2026-12-04'];
+        $id = $this->requestFrom('manager', 'POST', "$root/stores/$store/openings", $payload)->assertCreated()
+            ->assertJsonPath('progress', null)->assertJsonPath('overdue', true)->json('id');
+        $this->requestFrom('manager', 'POST', "$root/stores/$store/openings", $payload)->assertOk()->assertJsonPath('id', $id);
+        $second = $this->requestFrom('manager', 'POST', "$root/stores/$store/openings", ['key' => (string) Str::uuid()] + $payload)
+            ->assertCreated()->json('id');
+        $this->requestFrom('spv', 'GET', "$root/timeline?year=2026&month=12")->assertOk()->assertJsonCount(12, 'months')
+            ->assertJsonCount(2, 'openings')->assertJsonPath('months.11.total', 1)->assertJsonPath('total', 1);
+        $this->requestFrom('spv', 'PATCH', "$root/openings/$id", ['revision' => 1, 'reason' => 'Forbidden edit'])->assertForbidden();
+        $stages = [
+            ['code' => 'branding', 'status' => 'complete', 'required' => true],
+            ['code' => 'installation', 'status' => 'not_applicable', 'required' => true, 'note' => 'No onsite installation'],
+            ['code' => 'publication', 'status' => 'active', 'required' => true, 'due' => '2026-12-05'],
+        ];
+        $data = ['revision' => 1, 'reason' => 'Opening progress', 'stages' => $stages];
+        $this->requestFrom('manager', 'PATCH', "$root/openings/$id", ['status' => 'complete'] + $data)->assertConflict();
+        $this->assertDatabaseCount('retail_opening_stages', 0);
+        $this->requestFrom('manager', 'PATCH', "$root/openings/$id", $data)->assertOk()
+            ->assertJsonPath('progress', 50)->assertJsonPath('in_progress', true)->assertJsonPath('overdue', true);
+        $this->requestFrom('manager', 'PATCH', "$root/openings/$id", $data)->assertConflict();
+        $this->requestFrom('manager', 'PATCH', "$root/openings/$id", [
+            'revision' => 2, 'reason' => 'Moved to January', 'scheduled' => '2027-01-03',
+        ])->assertOk()->assertJsonPath('id', $id)->assertJsonPath('progress', 50);
+        $this->requestFrom('manager', 'POST', "$root/stores/$store/openings", $payload)->assertOk()->assertJsonPath('scheduled', '2027-01-03');
+        $this->requestFrom('manager', 'PATCH', "$root/openings/$second", ['revision' => 1, 'status' => 'cancelled', 'reason' => 'Agenda cancelled'])->assertOk();
+        $this->requestFrom('spv', 'GET', "$root/timeline?year=2026")->assertOk()->assertJsonPath('total', 0);
+        $this->requestFrom('spv', 'GET', "$root/timeline?year=2027&month=1")->assertOk()->assertJsonPath('openings.0.id', $id)
+            ->assertJsonPath('months.0.total', 1);
+        $this->requestFrom('manager', 'PATCH', "$root/openings/$id", [
+            'revision' => 3, 'status' => 'complete', 'reason' => 'Publication completed', 'actual' => '2026-12-06',
+            'stages' => [['code' => 'publication', 'status' => 'complete', 'required' => true]],
+        ])->assertOk()->assertJsonPath('progress', 100)->assertJsonPath('status', 'complete');
+        $this->requestFrom('spv', 'GET', "$root/openings/$id/history")->assertOk()->assertJsonPath('data.1.previous_values.scheduled', '2026-12-04')
+            ->assertJsonPath('data.1.new_values.scheduled', '2027-01-03')->assertJsonPath('data.1.actor_id', $manager);
+        $this->requestFrom('spv', 'GET', "$root/stores/$store/openings")->assertOk()->assertJsonPath('total', 2);
+        $this->assertDatabaseCount('fixture_retail_openings', 0);
+    }
+
     private function setUpDesignReviewTeam(): int
     {
         $this->setUpPortal();
