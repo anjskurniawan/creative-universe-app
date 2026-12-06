@@ -56,6 +56,8 @@ Leader dapat mengunggah bukti pengiriman eksternal pada task KV, termasuk setela
 
 Pembuatan task KV kini mengembalikan daftar kandidat dari katalog ketika identitas cabang ambigu, tanpa membuat cabang atau task baru. Tes terarah KV dan katalog lulus **9 tes / 304 asersi**. G06 tetap IN PROGRESS.
 
+Tes lanjutan membuktikan perpindahan divisi Designer mencabut akses task dan file KV melalui sesi yang sama, sedangkan histori penugasan tetap terbaca Manajer. Tes terarah Retail lulus **8 tes / 244 asersi**. G06 tetap IN PROGRESS.
+
 Deferred pasca-M1: full MySQL acceptance, staging/provider resmi, security/performance lanjutan, backup/restore, production readiness. Blocker fungsional yang benar-benar belum teratasi tetap tercatat dan menahan goal terkait.
 
 ## Baseline Codex Cloud

@@ -1352,6 +1352,15 @@ class DevelopmentPortalOnboardingTest extends TestCase
         ])->assertCreated()->assertJsonPath('version', 2);
         $this->requestFrom('manager', 'GET', "$root/$task")->assertOk()
             ->assertJsonPath('history.2.details.assignees.before', [$first])->assertJsonPath('history.2.details.assignees.after', [$second]);
+        $this->requestFrom('manager', 'POST', "/api/portal/accounts/$second/transfer", [
+            'department_code' => 'demo-business', 'reason' => 'Change of department',
+        ])->assertNoContent();
+        $this->requestFrom('second', 'GET', "$root/$task")->assertNotFound();
+        $this->requestFrom('second', 'GET', "$root/$task/files/$file")->assertNotFound();
+        $this->requestFrom('second', 'POST', "$root/$task/files", [
+            'key' => (string) Str::uuid(), 'kind' => 'draft', 'file' => UploadedFile::fake()->createWithContent('draft3.txt', 'other'),
+        ])->assertNotFound();
+        $this->requestFrom('manager', 'GET', "$root/$task")->assertOk()->assertJsonPath('people.0.user_id', $second);
     }
 
     public function test_retail_kv_deadline_history_and_cancelled_report_counts(): void
