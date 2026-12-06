@@ -14,6 +14,8 @@ final class PortalNotificationStore
 
     public const LOGIN_TICKET_ASSIGNED = 'login_ticket_assigned';
 
+    public const DIRECT_MESSAGE = 'direct_message';
+
     public function __construct(private PortalAccountAccess $access) {}
 
     public function applicationSubmitted(int $applicant): void
@@ -34,12 +36,17 @@ final class PortalNotificationStore
         $this->publish("login-ticket:$reference:$action", self::LOGIN_TICKET_ASSIGNED, $reference, [$assignee]);
     }
 
-    private function publish(string $key, string $type, string $target, array $recipients): void
+    public function directMessage(int $message, int $conversation, int $recipient, bool $signal): void
+    {
+        $this->publish("direct-message:$message", self::DIRECT_MESSAGE, (string) $conversation, [$recipient], $signal);
+    }
+
+    private function publish(string $key, string $type, string $target, array $recipients, bool $signal = true): void
     {
         if ($recipients === []) {
             return;
         }
-        DB::transaction(function () use ($key, $type, $target, $recipients): void {
+        DB::transaction(function () use ($key, $type, $target, $recipients, $signal): void {
             $events = DB::table('notifications');
             if ($events->insertOrIgnore(['event_key' => $key, 'type' => $type, 'target' => $target, 'created_at' => now()]) !== 1) {
                 return;
@@ -50,11 +57,13 @@ final class PortalNotificationStore
                 array_values(array_unique($recipients)),
             );
             DB::table('notification_recipients')->insert($members);
-            $available = now();
-            DB::table('notification_broadcast_deliveries')->insert(array_map(
-                fn (array $member) => $member + ['available_at' => $available],
-                $members,
-            ));
+            if ($signal) {
+                $available = now();
+                DB::table('notification_broadcast_deliveries')->insert(array_map(
+                    fn (array $member) => $member + ['available_at' => $available],
+                    $members,
+                ));
+            }
         }, 3);
     }
 }

@@ -1,0 +1,155 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\Messages\PortalDirectMessageAccess;
+use App\Services\Notifications\PortalNotificationStore;
+use App\Services\Portal\PortalSession;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+final class PortalDirectMessageController
+{
+    public function __construct(
+        private PortalSession $sessions,
+        private PortalDirectMessageAccess $access,
+        private PortalNotificationStore $notifications,
+    ) {}
+
+    public function contacts(Request $request): JsonResponse
+    {
+        $current = $this->sessions->current($request);
+        $actor = $this->access->actor($current);
+        abort_if($current['role'] === 'member', 403);
+        $search = $request->validate(['q' => ['sometimes', 'required', 'string', 'max:150']]);
+        $contacts = $this->access->accounts()->where('users.id', '<>', $actor)
+            ->when($current['role'] === 'admin', fn (Builder $query) => $query->where('user_roles.role', '<>', 'admin'))
+            ->when(isset($search['q']), fn (Builder $query) => $query->whereLike('users.name', '%'.$search['q'].'%'))
+            ->orderBy('users.name')->orderBy('users.id')->paginate(30, ['users.id', 'users.name']);
+
+        return response()->json($contacts);
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $actor = $this->access->actor($this->sessions->current($request));
+        $input = $request->validate(['archived' => ['sometimes', 'boolean'], 'q' => ['sometimes', 'required', 'string', 'max:150']]);
+        $unread = DB::table('messages')->selectRaw('count(*)')->whereColumn('messages.conversation_id', 'conversations.id')
+            ->where('messages.sender_id', '<>', $actor)->whereRaw('messages.id > COALESCE(mine.last_read_message_id, 0)');
+        $list = DB::table('conversations')->where('conversations.type', 'direct')
+            ->join('conversation_members as mine', 'mine.conversation_id', '=', 'conversations.id')->where('mine.user_id', $actor)
+            ->join('conversation_members as other', 'other.conversation_id', '=', 'conversations.id')->where('other.user_id', '<>', $actor)
+            ->join('users', 'users.id', '=', 'other.user_id')
+            ->when($input['archived'] ?? false, fn (Builder $query) => $query->whereNotNull('mine.archived_at'), fn (Builder $query) => $query->whereNull('mine.archived_at'))
+            ->when(isset($input['q']), fn (Builder $query) => $query->whereLike('users.name', '%'.$input['q'].'%'))
+            ->orderByDesc('conversations.last_activity_at')->orderByDesc('conversations.id')
+            ->select(['conversations.id', 'conversations.last_activity_at', 'users.id as contact_id', 'users.name as contact_name', 'mine.muted_at', 'mine.archived_at'])
+            ->selectSub($unread, 'unread_count')->paginate(30);
+
+        return response()->json($list);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        return $this->sessions->transaction($request, function (array $current) use ($request): JsonResponse {
+            $actor = $this->access->actor($current);
+            abort_if($current['role'] === 'member', 403);
+            $other = (int) $request->validate(['recipient_id' => ['required', 'integer', 'min:1']])['recipient_id'];
+            abort_if($other === $actor, 422);
+            $role = $this->access->accounts()->where('users.id', $other)->value('user_roles.role');
+            abort_unless($this->access->writable($current['role'], $role), 403);
+            $pair = ['direct_lower_id' => min($actor, $other), 'direct_higher_id' => max($actor, $other)];
+            $added = DB::table('conversations')->insertOrIgnore($pair + ['type' => 'direct', 'created_at' => now(), 'last_activity_at' => now()]);
+            $conversation = DB::table('conversations')->where($pair)->where('type', 'direct')->value('id');
+            abort_if($conversation === null, 409);
+            if ($added === 1) {
+                DB::table('conversation_members')->insert([
+                    ['conversation_id' => $conversation, 'user_id' => $actor],
+                    ['conversation_id' => $conversation, 'user_id' => $other],
+                ]);
+            }
+
+            return response()->json(['id' => $conversation], $added === 1 ? 201 : 200);
+        });
+    }
+
+    public function messages(Request $request, int $conversation): JsonResponse
+    {
+        $actor = $this->access->actor($this->sessions->current($request));
+        abort_if($this->access->member($actor, $conversation) === null, 404);
+        $after = $request->validate(['after' => ['sometimes', 'required', 'integer', 'min:0']])['after'] ?? null;
+        $messages = DB::table('messages')->where('conversation_id', $conversation)
+            ->when($after !== null, fn (Builder $query) => $query->where('id', '>', $after)->orderBy('id'), fn (Builder $query) => $query->orderByDesc('id'))
+            ->paginate(30, ['id', 'sender_id', 'body', 'created_at']);
+
+        return response()->json($messages);
+    }
+
+    public function send(Request $request, int $conversation): JsonResponse
+    {
+        return $this->sessions->transaction($request, function (array $current) use ($request, $conversation): JsonResponse {
+            $actor = $this->access->actor($current);
+            abort_if($this->access->member($actor, $conversation) === null, 404);
+            $recipient = DB::table('conversation_members')->where('conversation_id', $conversation)->where('user_id', '<>', $actor)->first(['user_id', 'muted_at']);
+            $rules = ['client_send_id' => ['required', 'uuid'], 'body' => ['required', 'string', 'max:10000']];
+            if (array_diff_key($request->all(), $rules) !== []) {
+                throw ValidationException::withMessages(['message' => 'Send only a text message and its client ID.']);
+            }
+            $input = $request->validate($rules);
+            $key = ['conversation_id' => $conversation, 'sender_id' => $actor, 'client_send_id' => strtolower($input['client_send_id'])];
+            $existing = DB::table('messages')->where($key)->first(['id', 'body']);
+            if ($existing !== null) {
+                abort_unless($existing->body === $input['body'], 409);
+
+                return response()->json(['id' => $existing->id]);
+            }
+            abort_if($recipient === null, 409);
+            $role = $this->access->accounts()->where('users.id', $recipient->user_id)->value('user_roles.role');
+            abort_unless($this->access->writable($current['role'], $role), 403);
+            $id = DB::table('messages')->insertGetId($key + ['body' => $input['body'], 'created_at' => now()]);
+            DB::table('conversations')->where('id', $conversation)->update(['last_activity_at' => now()]);
+            DB::table('conversation_members')->where('conversation_id', $conversation)->update(['archived_at' => null]);
+            $this->notifications->directMessage($id, $conversation, $recipient->user_id, $recipient->muted_at === null);
+
+            return response()->json(['id' => $id], 201);
+        });
+    }
+
+    public function checkpoint(Request $request, int $conversation): Response
+    {
+        $this->sessions->transaction($request, function (array $current) use ($request, $conversation): void {
+            $actor = $this->access->actor($current);
+            abort_if($this->access->member($actor, $conversation) === null, 404);
+            $message = $request->validate(['message_id' => ['required', 'integer', 'min:1']])['message_id'];
+            abort_unless(DB::table('messages')->where(['id' => $message, 'conversation_id' => $conversation])->exists(), 404);
+            DB::table('conversation_members')->where(['conversation_id' => $conversation, 'user_id' => $actor])
+                ->where(fn (Builder $query) => $query->whereNull('last_read_message_id')->orWhere('last_read_message_id', '<', $message))
+                ->update(['last_read_message_id' => $message]);
+        });
+
+        return response()->noContent();
+    }
+
+    public function preferences(Request $request, int $conversation): Response
+    {
+        $this->sessions->transaction($request, function (array $current) use ($request, $conversation): void {
+            $actor = $this->access->actor($current);
+            abort_if($this->access->member($actor, $conversation) === null, 404);
+            $input = $request->validate(['archived' => ['sometimes', 'required', 'boolean'], 'muted' => ['sometimes', 'required', 'boolean']]);
+            if ($input === []) {
+                throw ValidationException::withMessages(['preferences' => 'Choose at least one conversation preference.']);
+            }
+            $changes = [];
+            foreach ($input as $field => $value) {
+                $changes[$field.'_at'] = $value ? now() : null;
+            }
+            DB::table('conversation_members')->where(['conversation_id' => $conversation, 'user_id' => $actor])->update($changes);
+        });
+
+        return response()->noContent();
+    }
+}

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Messages\PortalDirectMessageAccess;
 use App\Services\Notifications\PortalNotificationDelivery;
 use App\Services\Notifications\PortalNotificationStore;
 use App\Services\Portal\PortalSession;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 final class PortalNotificationController
 {
-    public function __construct(private PortalSession $sessions, private LoginTicketAccess $loginTickets) {}
+    public function __construct(private PortalSession $sessions, private LoginTicketAccess $loginTickets, private PortalDirectMessageAccess $messages) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -64,6 +65,8 @@ final class PortalNotificationController
                 PortalNotificationStore::LOGIN_TICKET_ASSIGNED => $this->loginTickets->canReview($current)
                     && $this->loginTickets->query($current)->where('reference', $item->target)->exists()
                     ? route('portal.support.login-detail', ['reference' => $item->target], false) : null,
+                PortalNotificationStore::DIRECT_MESSAGE => $this->messages->member($current['user']->id, (int) $item->target) !== null
+                    ? route('portal.messages.history', ['conversation' => $item->target], false) : null,
                 default => null,
             };
 

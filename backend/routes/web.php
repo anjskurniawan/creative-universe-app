@@ -18,6 +18,7 @@ use App\Http\Controllers\FixtureOperationsController;
 use App\Http\Controllers\FixturePhotoController;
 use App\Http\Controllers\FixtureSupportController;
 use App\Http\Controllers\FixtureVideoController;
+use App\Http\Controllers\PortalDirectMessageController;
 use App\Http\Controllers\PortalLoginSupportController;
 use App\Http\Controllers\PortalNotificationController;
 use App\Http\Middleware\RequireDevelopmentAdmin;
@@ -104,6 +105,18 @@ Route::prefix('api/portal/notifications')->name('portal.notifications.')
         Route::post('broadcast-auth', 'authorizeChannel');
         Route::post('{notification}/read', 'read')->whereNumber('notification');
         Route::post('{notification}/open', 'open')->whereNumber('notification');
+    });
+
+Route::prefix('api/portal/messages')->name('portal.messages.')
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalDirectMessageController::class)->group(function () {
+        Route::get('contacts', 'contacts');
+        Route::get('conversations', 'index')->name('index');
+        Route::post('conversations', 'store');
+        Route::get('conversations/{conversation}/messages', 'messages')->whereNumber('conversation')->name('history');
+        Route::post('conversations/{conversation}/messages', 'send')->whereNumber('conversation');
+        Route::post('conversations/{conversation}/read', 'checkpoint')->whereNumber('conversation');
+        Route::patch('conversations/{conversation}/preferences', 'preferences')->whereNumber('conversation');
     });
 
 // Fixture routes retain their separate testing-only gate.
