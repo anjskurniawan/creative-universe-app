@@ -72,7 +72,7 @@ final class PortalSession
             $role = $access?->role;
             $allowed = $this->access->restriction($user->id) === null && match ($state) {
                 'onboarding_required', 'pending' => $access === null,
-                'completed' => $access?->access_enabled && ($role === 'member' || $this->isCreativeMember($user->id, $role)),
+                'completed' => $access?->access_enabled && ($role === 'member' || $this->access->hasCreativeMembership($user->id, $role)),
                 default => false,
             };
         }
@@ -108,14 +108,5 @@ final class PortalSession
         Auth::guard('web')->logoutCurrentDevice();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
-    }
-
-    private function isCreativeMember(int $user, string $role): bool
-    {
-        return in_array($role, [...self::CREATIVE_LEADERS, ...self::CREATIVE_AGENTS], true)
-            && DB::table('creative_memberships')->join('users', 'users.id', '=', 'creative_memberships.user_id')
-                ->join('departments', 'departments.id', '=', 'users.department_id')
-                ->where('creative_memberships.user_id', $user)->where('creative_memberships.role', $role)
-                ->where('departments.code', 'creative')->whereNull('creative_memberships.ended_at')->exists();
     }
 }

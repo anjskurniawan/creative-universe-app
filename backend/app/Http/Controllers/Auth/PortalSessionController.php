@@ -127,14 +127,19 @@ final class PortalSessionController
         $current = $this->sessions->current($request);
         abort_unless($current['state'] === 'completed', 403);
 
-        return response()->json([
+        $home = [
             'id' => $current['user']->id,
             'name' => $current['user']->name,
             'role' => $current['role'],
             'account' => route('portal.account.profile', absolute: false),
             'permissions' => $current['role'] === 'member' && $this->access->activeHrdGrant($current['user']->id)->exists()
                 ? [PortalAccountAccess::HRD_ASSESSMENT] : [],
-        ]);
+        ];
+        if (in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true)) {
+            $home['login_ticket_queue'] = route('portal.support.login-queue', absolute: false);
+        }
+
+        return response()->json($home);
     }
 
     public function logout(Request $request): Response

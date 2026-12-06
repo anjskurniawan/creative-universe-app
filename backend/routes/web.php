@@ -18,6 +18,7 @@ use App\Http\Controllers\FixtureOperationsController;
 use App\Http\Controllers\FixturePhotoController;
 use App\Http\Controllers\FixtureSupportController;
 use App\Http\Controllers\FixtureVideoController;
+use App\Http\Controllers\PortalLoginSupportController;
 use App\Http\Middleware\RequireDevelopmentAdmin;
 use App\Http\Middleware\RequireLocalPortalFixture;
 use Illuminate\Support\Facades\Route;
@@ -42,7 +43,7 @@ Route::prefix('api/portal')->name('portal.')
     ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
     ->controller(PortalSessionController::class)->group(function () {
         Route::get('csrf', 'csrf');
-        Route::post('login', 'login')->middleware('throttle:5,1');
+        Route::post('login', 'login')->middleware('throttle:5,1,portal-auth');
         Route::get('home', 'home')->name('home');
         Route::post('logout', 'logout');
     });
@@ -82,6 +83,16 @@ Route::prefix('api/portal/account')->name('portal.account.')
         Route::delete('devices/{device}', 'revokeDevice')->whereNumber('device');
         Route::post('logout-all', 'logoutAll');
         Route::get('history', 'history');
+    });
+
+Route::prefix('api/portal/support')->name('portal.support.')
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalLoginSupportController::class)->group(function () {
+        Route::post('login-tickets', 'store')->middleware('throttle:10,1,portal-login-support');
+        Route::get('login-queue', 'queue')->name('login-queue');
+        Route::get('login-queue/{reference}', 'show')->whereUuid('reference');
+        Route::post('login-queue/{reference}/{action}', 'update')->whereUuid('reference')
+            ->whereIn('action', ['assign', 'reopen', 'status', 'follow-up', 'request-handoff']);
     });
 
 // Fixture routes retain their separate testing-only gate.

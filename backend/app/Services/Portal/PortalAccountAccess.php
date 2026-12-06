@@ -28,6 +28,17 @@ final class PortalAccountAccess
         };
     }
 
+    public function hasCreativeMembership(int $user, string $role): bool
+    {
+        return in_array($role, [...PortalSession::CREATIVE_LEADERS, ...PortalSession::CREATIVE_AGENTS], true)
+            && DB::table('creative_memberships')->join('users', 'users.id', '=', 'creative_memberships.user_id')
+                ->join('departments', 'departments.id', '=', 'users.department_id')
+                ->join('onboarding_states', 'onboarding_states.user_id', '=', 'users.id')
+                ->where('creative_memberships.user_id', $user)->where('creative_memberships.role', $role)
+                ->where('onboarding_states.status', 'completed')->where('departments.code', 'creative')
+                ->where('creative_memberships.started_at', '<=', now())->whereNull('creative_memberships.ended_at')->exists();
+    }
+
     public function restriction(int $user): ?object
     {
         $query = $this->restrictions($user);

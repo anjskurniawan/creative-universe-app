@@ -3,47 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Services\FixturePortalPrincipal;
+use App\Services\Support\LoginTicketIntake;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 
 final class FixtureLoginSupportController
 {
     public function __construct(private FixturePortalPrincipal $principal) {}
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, LoginTicketIntake $intake): JsonResponse
     {
-        // Do not flash unverified contact details back into a browser session.
-        abort_unless($request->expectsJson(), 406);
-        $rules = [
-            'key' => ['required', 'uuid'],
-            'summary' => ['required', 'string', 'max:200'],
-            'email' => ['required', 'string', 'email:rfc', 'max:254'],
-            'whatsapp' => ['required', 'string', 'regex:/^\+[1-9][0-9]{7,14}$/D'],
-        ];
-        if (array_diff_key($request->all(), $rules) !== []) {
-            throw ValidationException::withMessages(['report' => 'Unsupported report fields.']);
-        }
-        $input = $request->validate($rules);
-        $input['key'] = strtolower($input['key']);
-
-        return DB::transaction(function () use ($input): JsonResponse {
-            $created = DB::table('fixture_support_login_tickets')->insertOrIgnore($input + [
-                'reference' => (string) Str::uuid(), 'created_at' => now(),
-            ]);
-            $ticket = DB::table('fixture_support_login_tickets')->where('key', $input['key'])->first();
-            abort_if($ticket === null, 409);
-            foreach ($input as $field => $value) {
-                abort_unless($value === $ticket->$field, 409);
-            }
-
-            return $this->json([
-                'reference' => $ticket->reference,
-                'message' => 'Laporan diterima. Petugas akan menghubungi melalui kontak yang kamu isi.',
-            ], $created ? 201 : 200);
-        }, 3);
+        return $intake->store($request, 'fixture_support_login_tickets');
     }
 
     public function queue(Request $request): JsonResponse

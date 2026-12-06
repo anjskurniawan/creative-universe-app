@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -257,6 +258,72 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('member', 'POST', '/api/portal/account/logout-all', ['confirm' => true])->assertNoContent();
         $this->requestFrom('member', 'GET', $preferences)->assertUnauthorized();
         $this->requestFrom('other', 'GET', $preferences)->assertOk();
+    }
+
+    public function test_login_ticket_is_submit_only_and_contact_access_follows_the_current_assignee(): void
+    {
+        $this->setUpPortal();
+        $intake = '/api/portal/support/login-tickets';
+        $queue = '/api/portal/support/login-queue';
+        $input = [
+            'key' => (string) Str::uuid(), 'summary' => 'Synthetic login report',
+            'email' => 'synthetic@example.invalid', 'whatsapp' => '+12025550178',
+        ];
+        $this->requestFrom('public', 'POST', $intake, $input + ['password' => 'synthetic-do-not-store'])->assertUnprocessable();
+        $reference = $this->requestFrom('public', 'POST', $intake, $input)->assertCreated()->assertJsonMissingPath('email')->json('reference');
+        $this->requestFrom('public', 'POST', $intake, $input)->assertOk()->assertJsonPath('reference', $reference);
+        $this->requestFrom('public', 'POST', $intake, array_replace($input, ['summary' => 'Different report']))->assertConflict();
+        $ticket = "$queue/$reference";
+        $this->requestFrom('public', 'GET', $ticket)->assertUnauthorized();
+        $this->assertDatabaseCount('fixture_support_login_tickets', 0);
+        $this->assertDatabaseCount('fixture_conversations', 0);
+
+        $manager = $this->submitCreative('manager', 'employee-one');
+        $spv = $this->submitCreative('spv', 'employee-two');
+        $this->login('admin', 'sample-admin');
+        $admin = DB::table('auth_identities')->where('username', 'sample-admin')->value('user_id');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $this->approve('admin', $spv, 'spv')->assertOk();
+        $this->requestFrom('manager', 'GET', $queue)->assertOk()->assertJsonPath('total', 0);
+        $this->requestFrom('admin', 'GET', "$queue?status=open&q=Synthetic")->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonMissingPath('data.0.email');
+        $this->requestFrom('manager', 'GET', $ticket)->assertNotFound();
+
+        $claim = ['key' => (string) Str::uuid(), 'assignee_id' => $manager];
+        $this->requestFrom('admin', 'POST', "$ticket/assign", $claim)->assertOk()->assertJsonPath('status', 'in_progress');
+        $this->requestFrom('admin', 'POST', "$ticket/assign", $claim)->assertOk();
+        $this->requestFrom('admin', 'POST', "$ticket/assign", array_replace($claim, ['assignee_id' => $spv]))->assertConflict();
+        $this->requestFrom('manager', 'GET', $ticket)->assertOk()->assertJsonPath('ticket.email', 'synthetic@example.invalid');
+        $this->requestFrom('spv', 'GET', $ticket)->assertNotFound();
+        $this->requestFrom('manager', 'POST', "$ticket/follow-up", [
+            'key' => (string) Str::uuid(), 'channel' => 'email', 'summary' => 'Synthetic manual follow-up',
+        ])->assertOk();
+        $this->requestFrom('manager', 'POST', "$ticket/request-handoff", [
+            'key' => (string) Str::uuid(), 'reason' => 'Synthetic scheduling issue', 'summary' => 'Synthetic handoff summary',
+        ])->assertOk();
+        $this->requestFrom('manager', 'POST', "$ticket/assign", $claim)->assertForbidden();
+        $handoff = ['key' => (string) Str::uuid(), 'assignee_id' => $spv, 'reason' => 'Synthetic reassignment', 'summary' => 'Synthetic pending issue'];
+        DB::unprepared("CREATE TRIGGER reject_login_ticket_history BEFORE INSERT ON support_login_ticket_events WHEN NEW.action = 'assign' BEGIN SELECT RAISE(ABORT, 'synthetic ticket history failure'); END");
+        $this->requestFrom('admin', 'POST', "$ticket/assign", $handoff)->assertInternalServerError();
+        $this->requestFrom('manager', 'GET', $ticket)->assertOk()->assertJsonPath('ticket.assignee_id', $manager);
+        DB::unprepared('DROP TRIGGER reject_login_ticket_history');
+        $this->requestFrom('admin', 'POST', "$ticket/assign", $handoff)->assertOk()->assertJsonPath('assignee_id', $spv);
+        $this->requestFrom('manager', 'GET', $ticket)->assertNotFound();
+        $this->requestFrom('spv', 'GET', $ticket)->assertOk()->assertJsonPath('ticket.whatsapp', '+12025550178');
+
+        $this->requestFrom('spv', 'POST', "$ticket/status", [
+            'key' => (string) Str::uuid(), 'status' => 'waiting_for_information', 'summary' => 'Synthetic request for clarification',
+        ])->assertOk();
+        $resolve = ['key' => (string) Str::uuid(), 'status' => 'resolved', 'summary' => 'Synthetic resolution'];
+        $this->requestFrom('spv', 'POST', "$ticket/status", $resolve)->assertOk()->assertJsonPath('status', 'resolved');
+        $this->requestFrom('spv', 'POST', "$ticket/status", $resolve)->assertOk();
+        $this->requestFrom('admin', 'POST', "$ticket/reopen", [
+            'key' => (string) Str::uuid(), 'assignee_id' => $admin, 'reason' => 'Synthetic issue recurred',
+        ])->assertOk()->assertJsonPath('status', 'in_progress');
+        $this->requestFrom('spv', 'GET', $ticket)->assertNotFound();
+        $this->assertDatabaseCount('support_login_tickets', 1);
+        $this->assertDatabaseCount('support_login_ticket_events', 7);
+        $this->assertDatabaseCount('fixture_conversations', 0);
     }
 
     private function setUpPortal(): void
