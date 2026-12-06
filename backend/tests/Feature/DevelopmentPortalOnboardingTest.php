@@ -472,6 +472,40 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseCount('fixture_messages', 0);
     }
 
+    public function test_design_drafts_are_private_versioned_and_preserve_unconfigured_selections(): void
+    {
+        $this->setUpPortal();
+        $url = '/api/portal/odcs/design/drafts';
+        $this->login('owner', 'employee-one');
+        $this->requestFrom('owner', 'GET', $url)->assertForbidden();
+        $this->requestFrom('owner', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $this->login('outside', 'employee-two');
+        $this->requestFrom('outside', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $payload = ['key' => (string) Str::uuid(), 'stage' => 'brief', 'category_code' => 'demo-social', 'designer_id' => 999];
+        $draft = $this->requestFrom('owner', 'POST', $url, $payload)->assertCreated()->assertJsonPath('state', 'draft')
+            ->assertJsonPath('selection_status.category', 'catalog_unconfigured')->assertJsonPath('selection_status.designer', 'unavailable')
+            ->assertJsonPath('revision', 1)->json('id');
+        $this->requestFrom('owner', 'POST', $url, $payload)->assertOk()->assertJsonPath('id', $draft);
+        $this->requestFrom('owner', 'POST', $url, array_replace($payload, ['stage' => 'review']))->assertConflict();
+        $this->requestFrom('outside', 'GET', "$url/$draft")->assertNotFound();
+        $this->requestFrom('outside', 'PATCH', "$url/$draft", ['revision' => 1, 'brief' => 'Synthetic foreign edit'])->assertNotFound();
+        $this->requestFrom('owner', 'PATCH', "$url/$draft", ['revision' => 1, 'reference_links' => ['ftp://example.invalid/reference']])->assertUnprocessable();
+        $this->requestFrom('owner', 'PATCH', "$url/$draft", [
+            'revision' => 1, 'stage' => 'review', 'brief' => 'Synthetic preserved brief', 'reference_links' => ['https://example.invalid/reference'],
+            'mode' => 'manual', 'requested_date' => '2026-12-20',
+        ])->assertOk()->assertJsonPath('revision', 2)->assertJsonPath('category_code', 'demo-social');
+        $this->requestFrom('owner', 'PATCH', "$url/$draft", ['revision' => 1, 'brief' => 'Synthetic stale edit'])->assertConflict();
+        $this->requestFrom('owner', 'POST', '/api/portal/logout')->assertNoContent();
+        $this->login('owner-reconnected', 'employee-one');
+        $this->requestFrom('owner-reconnected', 'GET', "$url/$draft")->assertOk()->assertJsonPath('brief', 'Synthetic preserved brief')
+            ->assertJsonPath('reference_links.0', 'https://example.invalid/reference')->assertJsonPath('requested_date', '2026-12-20');
+        $this->requestFrom('outside', 'GET', $url)->assertOk()->assertJsonPath('total', 0);
+        $this->assertDatabaseCount('design_request_drafts', 1);
+        $this->assertDatabaseCount('fixture_design_requests', 0);
+        $this->assertDatabaseCount('fixture_design_allocations', 0);
+        $this->assertDatabaseCount('conversations', 0);
+    }
+
     private function setUpPortal(): void
     {
         $this->app->instance('env', 'local');

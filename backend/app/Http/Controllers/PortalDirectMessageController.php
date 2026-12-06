@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Messages\PortalDirectMessageAccess;
 use App\Services\Notifications\PortalNotificationStore;
+use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -17,6 +18,7 @@ final class PortalDirectMessageController
     public function __construct(
         private PortalSession $sessions,
         private PortalDirectMessageAccess $access,
+        private PortalAccountAccess $accounts,
         private PortalNotificationStore $notifications,
     ) {}
 
@@ -26,7 +28,7 @@ final class PortalDirectMessageController
         $actor = $this->access->actor($current);
         abort_if($current['role'] === 'member', 403);
         $search = $request->validate(['q' => ['sometimes', 'required', 'string', 'max:150']]);
-        $contacts = $this->access->accounts()->where('users.id', '<>', $actor)
+        $contacts = $this->accounts->activeAccounts()->where('users.id', '<>', $actor)
             ->when($current['role'] === 'admin', fn (Builder $query) => $query->where('user_roles.role', '<>', 'admin'))
             ->when(isset($search['q']), fn (Builder $query) => $query->whereLike('users.name', '%'.$search['q'].'%'))
             ->orderBy('users.name')->orderBy('users.id')->paginate(30, ['users.id', 'users.name']);
@@ -60,7 +62,7 @@ final class PortalDirectMessageController
             abort_if($current['role'] === 'member', 403);
             $other = (int) $request->validate(['recipient_id' => ['required', 'integer', 'min:1']])['recipient_id'];
             abort_if($other === $actor, 422);
-            $role = $this->access->accounts()->where('users.id', $other)->value('user_roles.role');
+            $role = $this->accounts->activeAccounts()->where('users.id', $other)->value('user_roles.role');
             abort_unless($this->access->writable($current['role'], $role), 403);
             $pair = ['direct_lower_id' => min($actor, $other), 'direct_higher_id' => max($actor, $other)];
             $added = DB::table('conversations')->insertOrIgnore($pair + ['type' => 'direct', 'created_at' => now(), 'last_activity_at' => now()]);
@@ -108,7 +110,7 @@ final class PortalDirectMessageController
                 return response()->json(['id' => $existing->id]);
             }
             abort_if($recipient === null, 409);
-            $role = $this->access->accounts()->where('users.id', $recipient->user_id)->value('user_roles.role');
+            $role = $this->accounts->activeAccounts()->where('users.id', $recipient->user_id)->value('user_roles.role');
             abort_unless($this->access->writable($current['role'], $role), 403);
             $id = DB::table('messages')->insertGetId($key + ['body' => $input['body'], 'created_at' => now()]);
             DB::table('conversations')->where('id', $conversation)->update(['last_activity_at' => now()]);

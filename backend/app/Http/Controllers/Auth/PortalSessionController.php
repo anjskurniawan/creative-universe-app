@@ -140,6 +140,9 @@ final class PortalSessionController
         if (in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true)) {
             $home['login_ticket_queue'] = route('portal.support.login-queue', absolute: false);
         }
+        if ($this->access->canDraftDesign($current['role'])) {
+            $home['design_drafts'] = route('portal.design.drafts.index', absolute: false);
+        }
 
         return response()->json($home);
     }

@@ -18,6 +18,7 @@ use App\Http\Controllers\FixtureOperationsController;
 use App\Http\Controllers\FixturePhotoController;
 use App\Http\Controllers\FixtureSupportController;
 use App\Http\Controllers\FixtureVideoController;
+use App\Http\Controllers\PortalDesignDraftController;
 use App\Http\Controllers\PortalDirectMessageController;
 use App\Http\Controllers\PortalLoginSupportController;
 use App\Http\Controllers\PortalNotificationController;
@@ -117,6 +118,15 @@ Route::prefix('api/portal/messages')->name('portal.messages.')
         Route::post('conversations/{conversation}/messages', 'send')->whereNumber('conversation');
         Route::post('conversations/{conversation}/read', 'checkpoint')->whereNumber('conversation');
         Route::patch('conversations/{conversation}/preferences', 'preferences')->whereNumber('conversation');
+    });
+
+Route::prefix('api/portal/odcs/design/drafts')->name('portal.design.drafts.')
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalDesignDraftController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store');
+        Route::get('{draft}', 'show')->whereNumber('draft');
+        Route::patch('{draft}', 'update')->whereNumber('draft');
     });
 
 // Fixture routes retain their separate testing-only gate.

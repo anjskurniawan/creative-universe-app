@@ -102,3 +102,20 @@
 - **OPERATIONAL VERIFIED** untuk pencarian akun tujuan, satu thread per pasangan yang sah, histori/cursor, pengiriman idempoten, posisi baca yang tidak mundur, arsip dan mute per peserta. User non-Creative hanya membalas thread yang sudah dibuka. Perubahan role dapat menjadikan thread baca-saja langsung, sedangkan anggota thread yang masih aktif dapat membaca histori. Pesan baru membuka kembali arsip. Mode senyap menahan sinyal pesan baru dan tetap menyimpan notifikasi. Tautan dari notifikasi langsung memeriksa keanggotaan lagi.
 - PASS Pint delapan berkas, tes terarah **14 tes / 467 asersi** dan suite penuh **106 tes / 1.735 asersi**, exit 0. Migrasi percakapan diterapkan pada SQLite development dan MySQL 8.4.13 disposable. Kanal/retry `71f4147` telah terverifikasi di `main` sebelum perubahan ini. Tes mendemonstrasikan pembuatan ulang satu thread secara serial, bukan request paralel MySQL.
 - Lampiran privat, percakapan tiket biasa, grup pekerjaan, dan kebijakan retensi masih terbuka. Kontrak teks, peserta dan inbox tersedia untuk integrasi berikutnya. P2 belum memenuhi seluruh G2.
+
+## ODCS Design · DES-01 · Draft tersimpan dan titik lanjut
+
+- **OPERATIONAL VERIFIED** untuk membuat, membaca dan mengubah draft Design milik Pengorder pada Portal development. Draft boleh belum lengkap, pulih setelah login ulang, memakai key pembuatan idempoten, serta memakai revision saat pengeditan untuk menolak penimpaan dari perangkat lain. Pemulihan menampilkan apakah kategori masih menunggu katalog, dan apakah Designer masih aktif untuk ditinjau. Brief dan pilihan tetap tersimpan. Draft tidak mengalokasikan kapasitas, membuat task atau membuka grup.
+- PASS Pint delapan berkas, tes terarah **19 tes / 605 asersi** dan suite penuh **107 tes / 1.769 asersi**, exit 0. Migrasi draft lulus pada SQLite development dan MySQL 8.4.13 disposable. Chat langsung `ee641f4` terverifikasi di `main` sebelum perubahan ini.
+- **Posisi jeda.** Lanjutkan DES-01/02 dari estimasi dan kalender kerja yang eksplisit pada PRD, termasuk 7 jam Senin–Jumat, 5 jam Sabtu, nol pada hari libur, serta brief pending dan revalidasi pada ACC. Pakai konfigurasi sintetis untuk menguji aturan. Aktivasi kategori produksi, SLA per kategori, spesialisasi dan kalender libur resmi bergantung pada OD-10. Setelahnya lanjutkan DES-03–06 dan slice independen lain.
+
+| Fase | Status saat jeda | Pekerjaan terbuka |
+| --- | --- | --- |
+| Fondasi Portal | Parsial, slice development terverifikasi | Doran resmi, kebijakan rilis sesi dan hasil penolakan, pemindahan slot pimpinan, acceptance G1 lintas engine dan provider. |
+| Main App | Parsial, slice akun, tiket login, inbox, chat teks dan retry terverifikasi | Tiket biasa, grup, lampiran privat, dashboard, retensi dan Pusher sandbox nyata. G2 terbuka. |
+| ODCS Design | Parsial, draft terverifikasi | Estimasi, ACC, timer dan workflow produksi, file dan artefak, urgent/reassign, tugas eksternal dan Big Project. |
+| ODCS Video dan Foto | Fixture | Agenda dan produksi operasional, otoritas PIC, penyimpanan hasil dan aturan kuota OD-11. |
+| Creative Space | Fixture | Direktori operasional dapat berjalan independen setelah P1. Rubrik, presensi dan bukti Assessment bergantung pada OD-12 dan sumber ODCS. |
+| Retail Store | Fixture | Lifecycle KV dan branding operasional, master cabang dan aturan pelaporan OD-13. |
+| Form | Fixture | Otorisasi, respons publik, edit dan dukungan operasional sesuai OD-14. |
+| Integrasi | Parsial, skema MySQL dan regresi lokal terverifikasi | Transaksi domain MySQL, staging, provider nyata, backup/restore, dan penerimaan G1–G8. |
