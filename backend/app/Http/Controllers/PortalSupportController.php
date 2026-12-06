@@ -76,6 +76,9 @@ final class PortalSupportController
         abort_if($row === null, 404);
         abort_unless($row->reporter_user_id === $current['user']->id || $this->staff($current), 404);
         $result = (array) $row;
+        $result['reporter_replied'] = $row->status === 'waiting' && DB::table('messages')
+            ->where('conversation_id', $row->conversation_id)->where('sender_id', $row->reporter_user_id)
+            ->where('id', '>', $row->waiting_after_message_id ?? 0)->exists();
         unset($result['key']);
         if (! in_array($current['user']->id, [$row->reporter_user_id, $row->assignee_user_id], true)) {
             unset($result['conversation_id']);
@@ -110,7 +113,11 @@ final class PortalSupportController
                 return response()->json(['status' => $previous->status]);
             }
             abort_unless(in_array($row->status, ['processing', 'waiting'], true) && $row->status !== $input['status'], 409);
-            DB::table('support_tickets')->where('id', $ticket)->update(['status' => $input['status'], 'updated_at' => now()]);
+            DB::table('support_tickets')->where('id', $ticket)->update([
+                'status' => $input['status'], 'updated_at' => now(),
+                'waiting_after_message_id' => $input['status'] === 'waiting'
+                    ? DB::table('messages')->where('conversation_id', $row->conversation_id)->max('id') : null,
+            ]);
             DB::table('support_events')->insert(['ticket_id' => $ticket, 'actor_id' => $current['user']->id, 'status' => $input['status'], 'action_key' => $key, 'public_note' => $input['note'], 'created_at' => now()]);
 
             return response()->json(['status' => $input['status']]);

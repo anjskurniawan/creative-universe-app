@@ -64,11 +64,15 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('admin', 'POST', "$root/$id/claim")->assertOk()->assertJsonPath('conversation_id', $conversation);
         $this->requestFrom('member', 'POST', "/api/portal/messages/conversations/$conversation/messages", ['client_send_id' => (string) Str::uuid(), 'body' => 'Synthetic reply'])->assertCreated();
         $decision = ['key' => (string) Str::uuid(), 'status' => 'resolved', 'note' => 'Synthetic resolution'];
+        $this->requestFrom('admin', 'PATCH', "$root/$id/status", ['key' => (string) Str::uuid(), 'status' => 'waiting', 'note' => 'Please clarify'])->assertOk();
+        $this->requestFrom('admin', 'GET', "$root/$id")->assertOk()->assertJsonPath('reporter_replied', false);
+        $this->requestFrom('member', 'POST', "/api/portal/messages/conversations/$conversation/messages", ['client_send_id' => (string) Str::uuid(), 'body' => 'Clarification'])->assertCreated();
+        $this->requestFrom('admin', 'GET', "$root/$id")->assertOk()->assertJsonPath('reporter_replied', true);
         $this->requestFrom('member', 'PATCH', "$root/$id/status", $decision)->assertForbidden();
         $this->requestFrom('admin', 'PATCH', "$root/$id/status", $decision)->assertOk();
         $this->requestFrom('admin', 'PATCH', "$root/$id/status", $decision)->assertOk();
         $this->requestFrom('member', 'POST', "/api/portal/messages/conversations/$conversation/messages", ['client_send_id' => (string) Str::uuid(), 'body' => 'After closure'])->assertForbidden();
-        $this->requestFrom('member', 'GET', "$root/$id")->assertOk()->assertJsonPath('history.2.public_note', 'Synthetic resolution');
+        $this->requestFrom('member', 'GET', "$root/$id")->assertOk()->assertJsonPath('history.3.public_note', 'Synthetic resolution');
         $this->assertDatabaseCount('fixture_support_tickets', 0);
     }
 
