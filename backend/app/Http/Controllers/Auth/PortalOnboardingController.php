@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Services\Notifications\PortalNotificationStore;
 use App\Services\Portal\PortalAccountAccess;
+use App\Services\Portal\PortalNameCorrection;
 use App\Services\Portal\PortalSession;
 use App\Services\PortalDeviceSessions;
 use Illuminate\Database\Query\Builder;
@@ -21,6 +22,7 @@ final class PortalOnboardingController
         private PortalDeviceSessions $devices,
         private PortalAccountAccess $access,
         private PortalNotificationStore $notifications,
+        private PortalNameCorrection $names,
     ) {}
 
     public function status(Request $request): JsonResponse
@@ -61,8 +63,8 @@ final class PortalOnboardingController
             if ($department === null || ! $department->is_active) {
                 throw ValidationException::withMessages(['department_code' => 'Select an active department.']);
             }
-            if ($user->name !== null && $user->name !== $data['name']) {
-                throw ValidationException::withMessages(['name' => 'Confirm the name supplied by the sandbox account.']);
+            if ($user->name !== null && ! $this->names->matchesFormatting($user->name, $data['name'])) {
+                throw ValidationException::withMessages(['name' => 'The name must match the supplied reference.']);
             }
             DB::table('users')->where('id', $user->id)->update([
                 'name' => $data['name'], 'department_id' => $department->id,

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Services\DevelopmentAdminIdentity;
+use App\Services\Portal\PortalNameCorrection;
 use App\Services\Portal\PortalProfilePhoto;
 use App\Services\Portal\PortalSession;
 use App\Services\PortalDeviceSessions;
@@ -15,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 
 final class PortalAccountController
 {
-    public function __construct(private PortalSession $sessions, private PortalDeviceSessions $devices, private PortalProfilePhoto $photos) {}
+    public function __construct(private PortalSession $sessions, private PortalDeviceSessions $devices, private PortalProfilePhoto $photos, private PortalNameCorrection $names) {}
 
     public function profile(Request $request): JsonResponse
     {
@@ -76,6 +77,9 @@ final class PortalAccountController
             $data = $request->validate($rules);
             $user = $current['user']->id;
             $profile = $this->profileFields($current);
+            if (isset($data['name']) && ! $this->names->matchesFormatting($profile['name'], $data['name'])) {
+                throw ValidationException::withMessages(['name' => 'The name must match the current profile.']);
+            }
             if (array_intersect_key($profile, $data) !== $data) {
                 DB::table('users')->where('id', $user)->update($data + ['updated_at' => now()]);
                 $this->devices->audit('portal_profile_updated', $user, 'doran');

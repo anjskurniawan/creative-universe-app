@@ -26,6 +26,17 @@ class DevelopmentPortalOnboardingTest extends TestCase
 
     private array $browsers = [];
 
+    public function test_onboarding_accepts_reference_name_format_corrections_but_not_unrelated_names(): void
+    {
+        $this->setUpPortal();
+        config(['app.development_doran_accounts.employee-one.name' => 'José O’Neil']);
+        $this->login('member', 'employee-one');
+        $this->requestFrom('member', 'GET', '/api/portal/onboarding')->assertOk()->assertJsonPath('name', 'José O’Neil');
+        $this->requestFrom('member', 'POST', '/api/portal/onboarding', ['name' => 'Different Person'] + $this->profile('demo-business'))->assertUnprocessable();
+        $this->requestFrom('member', 'POST', '/api/portal/onboarding', ['name' => 'josé oneil'] + $this->profile('demo-business'))->assertOk();
+        $this->requestFrom('member', 'GET', '/api/portal/account')->assertOk()->assertJsonPath('name', 'josé oneil');
+    }
+
     public function test_non_creative_onboarding_is_idempotent_and_rotates_the_limited_session(): void
     {
         $this->setUpPortal();
@@ -382,9 +393,10 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('member', 'GET', '/api/portal/account')->assertOk()->assertJsonPath('username', 'employee-one')
             ->assertJsonMissingPath('password_hash');
         $this->requestFrom('member', 'PATCH', '/api/portal/account', ['name' => 'Synthetic Renamed', 'username' => 'fake'])->assertUnprocessable();
-        $this->requestFrom('member', 'PATCH', '/api/portal/account', ['name' => 'Synthetic Renamed'])
-            ->assertOk()->assertJsonPath('name', 'Synthetic Renamed');
-        $this->requestFrom('member-second', 'GET', '/api/portal/account')->assertOk()->assertJsonPath('name', 'Synthetic Renamed');
+        $this->requestFrom('member', 'PATCH', '/api/portal/account', ['name' => 'Synthetic Renamed'])->assertUnprocessable();
+        $this->requestFrom('member', 'PATCH', '/api/portal/account', ['name' => 'synthetic  employee'])
+            ->assertOk()->assertJsonPath('name', 'synthetic  employee');
+        $this->requestFrom('member-second', 'GET', '/api/portal/account')->assertOk()->assertJsonPath('name', 'synthetic  employee');
         $this->requestFrom('other', 'GET', '/api/portal/account')->assertOk()->assertJsonPath('name', 'Synthetic Employee');
         $preferences = '/api/portal/account/preferences';
         $this->requestFrom('member', 'GET', $preferences)->assertOk()->assertExactJson(['theme' => 'auto', 'language_code' => 'id']);
