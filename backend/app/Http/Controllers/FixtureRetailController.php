@@ -3,12 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Services\FixturePortalPrincipal;
+use App\Services\Retail\RetailBranchIdentity;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use stdClass;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -295,7 +295,7 @@ final class FixtureRetailController extends Controller
         if ($existing !== null) {
             return $existing;
         }
-        abort_if($stores->get(['name'])->contains(fn ($row) => $this->normalize($row->name) === $this->normalize($branch['name'])), 409, 'Select an existing branch or resolve the identity outside automatic matching.');
+        abort_if($stores->get(['name'])->contains(fn ($row) => RetailBranchIdentity::normalize($row->name) === RetailBranchIdentity::normalize($branch['name'])), 409, 'Select an existing branch or resolve the identity outside automatic matching.');
 
         $id = $stores->insertGetId($branch + ['identity' => $identity]);
         $this->brandingEvent($id, null, $actor, ['created' => $branch]);
@@ -303,14 +303,9 @@ final class FixtureRetailController extends Controller
         return $id;
     }
 
-    private function normalize(string $value): string
-    {
-        return Str::lower(Str::squish($value));
-    }
-
     private function identity(array $branch): string
     {
-        return hash('sha256', json_encode([$this->normalize($branch['name']), $this->normalize($branch['location'])], JSON_THROW_ON_ERROR));
+        return RetailBranchIdentity::fingerprint($branch['name'], $branch['location']);
     }
 
     private function peopleRules(): array

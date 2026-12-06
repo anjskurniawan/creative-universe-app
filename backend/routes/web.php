@@ -30,6 +30,7 @@ use App\Http\Controllers\PortalLoginSupportController;
 use App\Http\Controllers\PortalMessageController;
 use App\Http\Controllers\PortalNotificationController;
 use App\Http\Controllers\PortalProductionIntakeController;
+use App\Http\Controllers\PortalRetailStoreController;
 use App\Http\Middleware\RequireDevelopmentAdmin;
 use App\Http\Middleware\RequireLocalPortalFixture;
 use Illuminate\Support\Facades\Route;
@@ -212,6 +213,16 @@ Route::prefix('api/portal/odcs/production/requests')->middleware(RequireDevelopm
         Route::put('{production}/brief', 'updateBrief')->whereNumber('production');
         Route::post('{production}/submit', 'submit')->whereNumber('production');
         Route::post('{production}/brief-acc', 'approveVideoBrief')->whereNumber('production');
+    });
+
+Route::prefix('api/portal/retail')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalRetailStoreController::class)->group(function () {
+        Route::get('vendors', 'vendors');
+        Route::get('stores', 'index');
+        Route::post('stores', 'store');
+        Route::get('stores/{store}', 'show')->whereNumber('store');
+        Route::patch('stores/{store}', 'update')->whereNumber('store');
+        Route::get('stores/{store}/history', 'history')->whereNumber('store');
     });
 
 // Fixture routes retain their separate testing-only gate.

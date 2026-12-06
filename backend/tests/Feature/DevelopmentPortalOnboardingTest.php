@@ -1084,6 +1084,57 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseCount('fixture_photo_tasks', 0);
     }
 
+    public function test_retail_branch_identity_and_corrections_preserve_catalog_history(): void
+    {
+        $this->setUpPortal();
+        $manager = $this->submitCreative('manager', 'employee-one');
+        $spv = $this->submitCreative('spv', 'employee-two');
+        $this->login('owner', 'employee-three');
+        $this->requestFrom('owner', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $this->approve('admin', $spv, 'spv')->assertOk();
+        $root = '/api/portal/retail';
+        $list = "$root/stores";
+        $this->requestFrom('owner', 'GET', $list)->assertForbidden();
+        $this->requestFrom('spv', 'GET', "$root/vendors")->assertOk()
+            ->assertJsonPath('vendors.0.name', 'Fushion')->assertJsonPath('vendors.1.name', 'Mireco');
+        $branch = ['key' => (string) Str::uuid(), 'name' => 'Example Branch', 'location' => 'Jakarta Mall Unit 1'];
+        $this->requestFrom('spv', 'POST', $list, $branch)->assertForbidden();
+        $this->requestFrom('manager', 'POST', $list, ['key' => (string) Str::uuid(), 'name' => 'Unidentified'])->assertUnprocessable();
+        $first = $this->requestFrom('manager', 'POST', $list, $branch)->assertCreated()->json();
+        $alias = ['key' => (string) Str::uuid(), 'name' => 'example  branch', 'location' => 'JAKARTA mall unit 1'];
+        $this->requestFrom('manager', 'POST', $list, $alias)->assertOk()->assertJsonPath('id', $first['id']);
+
+        $different = ['key' => (string) Str::uuid(), 'location' => 'Bandung Mall Unit 3'] + $branch;
+        $this->requestFrom('manager', 'POST', $list, $different)->assertConflict()->assertJsonPath('candidates.0.id', $first['id']);
+        $second = $this->requestFrom('manager', 'POST', $list, ['confirm_distinct' => true] + $different)->assertCreated()->json('id');
+        $this->assertNotSame($first['id'], $second);
+        $firstUrl = $list.'/'.$first['id'];
+        $changes = [
+            'revision' => 1, 'reason' => 'Verified branch rename', 'name' => 'Example Jakarta',
+            'location' => 'Jakarta Mall Unit 1', 'official_branch_code' => 'JKT-01',
+        ];
+        $this->requestFrom('spv', 'PATCH', $firstUrl, $changes)->assertForbidden();
+        $this->requestFrom('manager', 'PATCH', $firstUrl, $changes)->assertOk()
+            ->assertJsonPath('code', $first['code'])->assertJsonPath('revision', 2);
+        $this->requestFrom('manager', 'PATCH', $firstUrl, $changes)->assertOk()->assertJsonPath('revision', 2);
+        $this->requestFrom('manager', 'PATCH', $firstUrl, ['name' => 'Stale name'] + $changes)->assertConflict();
+        $this->requestFrom('manager', 'POST', $list, $branch)->assertOk()->assertJsonPath('id', $first['id']);
+        $this->requestFrom('manager', 'POST', $list, $alias)->assertOk()->assertJsonPath('id', $first['id']);
+        $this->requestFrom('manager', 'POST', $list, [
+            'key' => (string) Str::uuid(), 'name' => 'Different official entry', 'official_branch_code' => 'jkt-01',
+        ])->assertConflict()->assertJsonPath('candidates.0.id', $first['id']);
+        $this->requestFrom('spv', 'GET', "$list?q=jkt-01")->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $first['id']);
+        $this->requestFrom('manager', 'PATCH', "$list/$second", ['reason' => 'Check duplicate', 'revision' => 1, 'name' => 'Other', 'official_branch_code' => 'JKT-01'])
+            ->assertConflict()->assertJsonPath('candidates.0.id', $first['id']);
+        $this->requestFrom('spv', 'GET', "$firstUrl/history")->assertOk()->assertJsonPath('total', 2)
+            ->assertJsonPath('data.0.previous_values.name', 'Example Branch')->assertJsonPath('data.0.new_values.name', 'Example Jakarta')
+            ->assertJsonPath('data.0.actor_id', $manager);
+        $this->assertDatabaseCount('retail_stores', 2);
+        $this->assertDatabaseCount('fixture_retail_stores', 0);
+    }
+
     private function setUpDesignReviewTeam(): int
     {
         $this->setUpPortal();
