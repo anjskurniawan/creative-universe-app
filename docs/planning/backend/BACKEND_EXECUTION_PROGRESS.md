@@ -88,6 +88,8 @@ Histori pesan menyertakan metadata lampiran melalui satu query batch, dan daftar
 
 Ringkasan tiket operasional untuk dashboard Admin/Pimpinan tersedia melalui API, dengan hitungan per status, penugasan aktif sendiri dan tautan antrean. Tiket login memakai scope LoginTicketAccess yang sama dengan antrean sehingga Leader hanya menghitung penugasannya. Referensi MAIN-01/03 dan Dashboard Admin/Pimpinan. Pint serta tes tiket biasa/login lulus **2 tes / 141 asersi** pada PHP 8.5.13. Ini belum mencakup seluruh dashboard, health checks, aktivitas dan katalog modul; G02 tetap **IN PROGRESS**.
 
+Tiket biasa dapat menyimpan konteks percakapan yang boleh dibaca pelapor. Detail memeriksa ulang izin konteks dan hanya memberi tujuan bila masih tersedia; hak petugas atas tiket tidak membuka percakapan lain. Referensi MAIN-02/03 dan Help and Support bagian konteks tiket. Pint dan tes tiket/konteks lulus **1 tes / 90 asersi** pada PHP 8.5.13. Konteks permohonan Creative masih terbuka. G02 tetap **IN PROGRESS**.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.

@@ -102,6 +102,11 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('member', 'GET', "/api/portal/messages/conversations/$conversation/media")->assertOk()
             ->assertJsonPath('data.0.filename', 'evidence.txt')->assertJsonPath('data.0.byte_size', 13);
         $this->requestFrom('admin', 'GET', "/api/portal/messages/conversations/$conversation/media")->assertNotFound();
+        $contextInput = ['key' => (string) Str::uuid(), 'context_conversation_id' => $conversation] + $input;
+        $contextTicket = $this->requestFrom('member', 'POST', $root, $contextInput)->assertCreated()->json('id');
+        $this->requestFrom('member', 'GET', "$root/$contextTicket")->assertOk()->assertJsonPath('context.available', true);
+        $this->requestFrom('admin', 'GET', "$root/$contextTicket")->assertOk()->assertJsonPath('context.available', false)->assertJsonPath('context.destination', null);
+        $this->requestFrom('other', 'POST', $root, ['key' => (string) Str::uuid()] + $contextInput)->assertUnprocessable();
         $handoff = ['key' => (string) Str::uuid(), 'reason' => 'Need assistance', 'summary' => 'Synthetic handoff summary'];
         $event = $this->requestFrom('support', 'POST', "$root/$id/handoff-request", $handoff)->assertCreated()->json('id');
         $this->requestFrom('support', 'POST', "$root/$id/handoff-request", $handoff)->assertOk()->assertJsonPath('id', $event);
