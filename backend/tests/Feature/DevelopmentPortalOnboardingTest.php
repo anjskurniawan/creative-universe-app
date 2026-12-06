@@ -292,6 +292,8 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $claim = ['key' => (string) Str::uuid(), 'assignee_id' => $manager];
         $this->requestFrom('admin', 'POST', "$ticket/assign", $claim)->assertOk()->assertJsonPath('status', 'in_progress');
         $this->requestFrom('admin', 'POST', "$ticket/assign", $claim)->assertOk();
+        $notice = DB::table('notifications')->where('type', 'login_ticket_assigned')->value('id');
+        $this->requestFrom('manager', 'POST', "/api/portal/notifications/$notice/open")->assertOk()->assertJsonPath('destination', $ticket);
         $this->requestFrom('admin', 'POST', "$ticket/assign", array_replace($claim, ['assignee_id' => $spv]))->assertConflict();
         $this->requestFrom('manager', 'GET', $ticket)->assertOk()->assertJsonPath('ticket.email', 'synthetic@example.invalid');
         $this->requestFrom('spv', 'GET', $ticket)->assertNotFound();
@@ -309,6 +311,8 @@ class DevelopmentPortalOnboardingTest extends TestCase
         DB::unprepared('DROP TRIGGER reject_login_ticket_history');
         $this->requestFrom('admin', 'POST', "$ticket/assign", $handoff)->assertOk()->assertJsonPath('assignee_id', $spv);
         $this->requestFrom('manager', 'GET', $ticket)->assertNotFound();
+        $this->requestFrom('manager', 'POST', "/api/portal/notifications/$notice/open")->assertNotFound()
+            ->assertJsonPath('code', 'target_unavailable')->assertJsonMissingPath('destination');
         $this->requestFrom('spv', 'GET', $ticket)->assertOk()->assertJsonPath('ticket.whatsapp', '+12025550178');
 
         $this->requestFrom('spv', 'POST', "$ticket/status", [
@@ -324,6 +328,41 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseCount('support_login_tickets', 1);
         $this->assertDatabaseCount('support_login_ticket_events', 7);
         $this->assertDatabaseCount('fixture_conversations', 0);
+    }
+
+    public function test_notification_recipients_keep_independent_read_state_and_current_destinations(): void
+    {
+        $this->setUpPortal();
+        $manager = $this->submitCreative('manager', 'employee-one');
+        $spv = $this->submitCreative('spv', 'employee-two');
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $this->approve('admin', $spv, 'spv')->assertOk();
+        $inbox = '/api/portal/notifications';
+        $spvApproval = $this->requestFrom('spv', 'GET', $inbox)->assertOk()->assertJsonPath('unread_count', 1)
+            ->assertJsonPath('notifications.data.0.type', 'creative_application_approved')->json('notifications.data.0.id');
+        $this->requestFrom('manager', 'POST', "$inbox/$spvApproval/read")->assertNotFound();
+
+        $candidate = $this->submitCreative('candidate', 'employee-three');
+        $notice = DB::table('notifications')->where('type', 'creative_application_submitted')->value('id');
+        $this->requestFrom('candidate', 'POST', '/api/portal/onboarding', $this->profile('creative'))->assertOk();
+        $this->requestFrom('candidate', 'GET', $inbox)->assertForbidden();
+        $this->assertSame(2, DB::table('notification_recipients')->where('notification_id', $notice)->count());
+        $managerInbox = $this->requestFrom('manager', 'GET', "$inbox?unread=1")->assertOk()->assertJsonPath('unread_count', 2);
+        $managerInbox->assertJsonPath('notifications.data.0.id', $notice)->assertJsonMissingPath('notifications.data.0.target');
+        $this->requestFrom('manager', 'POST', "$inbox/$notice/open")->assertOk()->assertJsonPath('destination', '/api/portal/creative-approvals');
+        $this->requestFrom('manager', 'POST', "$inbox/$notice/read")->assertNoContent();
+        $this->requestFrom('manager', 'GET', "$inbox?unread=1")->assertOk()
+            ->assertJsonPath('unread_count', 1)->assertJsonPath('notifications.total', 1);
+        $this->requestFrom('spv', 'GET', $inbox)->assertOk()->assertJsonPath('unread_count', 2);
+        $this->requestFrom('manager', 'POST', "$inbox/read-all")->assertNoContent();
+        $this->requestFrom('manager', 'GET', $inbox)->assertOk()->assertJsonPath('unread_count', 0);
+        $this->requestFrom('spv', 'GET', $inbox)->assertOk()->assertJsonPath('unread_count', 2);
+
+        $this->approve('manager', $candidate, 'creative_designer')->assertOk();
+        $approved = $this->requestFrom('candidate', 'GET', $inbox)->assertOk()
+            ->assertJsonPath('unread_count', 1)->assertJsonPath('notifications.data.0.type', 'creative_application_approved')->json('notifications.data.0.id');
+        $this->requestFrom('candidate', 'POST', "$inbox/$approved/open")->assertOk()->assertJsonPath('destination', '/api/portal/home');
     }
 
     private function setUpPortal(): void

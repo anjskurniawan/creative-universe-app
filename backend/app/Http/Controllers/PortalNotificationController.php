@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\Notifications\PortalNotificationStore;
+use App\Services\Portal\PortalSession;
+use App\Services\Support\LoginTicketAccess;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+
+final class PortalNotificationController
+{
+    public function __construct(private PortalSession $sessions, private LoginTicketAccess $loginTickets) {}
+
+    public function index(Request $request): JsonResponse
+    {
+        $current = $this->sessions->current($request);
+        $own = $this->inbox($current);
+        $count = (clone $own)->whereNull('read_at')->count();
+        $filters = $request->validate(['unread' => ['sometimes', 'boolean']]);
+        $notifications = $own->join('notifications', 'notifications.id', '=', 'notification_recipients.notification_id')
+            ->when($filters['unread'] ?? false, fn (Builder $query) => $query->whereNull('read_at'))
+            ->orderByDesc('notifications.id')->paginate(25, ['notifications.id', 'type', 'created_at', 'read_at']);
+
+        return response()->json(['unread_count' => $count, 'notifications' => $notifications]);
+    }
+
+    public function read(Request $request, int $notification): Response
+    {
+        $this->sessions->transaction($request, function (array $current) use ($notification): void {
+            $item = $this->inbox($current)->where('notification_id', $notification);
+            abort_if($item->doesntExist(), 404);
+            $item->whereNull('read_at')->update(['read_at' => now()]);
+        });
+
+        return response()->noContent();
+    }
+
+    public function readAll(Request $request): Response
+    {
+        $this->sessions->transaction($request, fn (array $current) => $this->inbox($current)->whereNull('read_at')->update(['read_at' => now()]));
+
+        return response()->noContent();
+    }
+
+    public function open(Request $request, int $notification): JsonResponse
+    {
+        return $this->sessions->transaction($request, function (array $current) use ($notification): JsonResponse {
+            $own = $this->inbox($current)->where('notification_id', $notification);
+            $item = (clone $own)->join('notifications', 'notifications.id', '=', 'notification_recipients.notification_id')
+                ->first(['notifications.type', 'notifications.target']);
+            abort_if($item === null, 404);
+            $own->whereNull('read_at')->update(['read_at' => now()]);
+            $destination = match ($item->type) {
+                PortalNotificationStore::APPLICATION_SUBMITTED => in_array($current['role'], PortalSession::CREATIVE_LEADERS, true)
+                    ? route('portal.creative-approvals', absolute: false) : null,
+                PortalNotificationStore::APPLICATION_APPROVED => (string) $current['user']->id === $item->target
+                    ? route('portal.home', absolute: false) : null,
+                PortalNotificationStore::LOGIN_TICKET_ASSIGNED => $this->loginTickets->canReview($current)
+                    && $this->loginTickets->query($current)->where('reference', $item->target)->exists()
+                    ? route('portal.support.login-detail', ['reference' => $item->target], false) : null,
+                default => null,
+            };
+
+            return $destination === null
+                ? response()->json(['code' => 'target_unavailable'], 404)
+                : response()->json(['destination' => $destination]);
+        });
+    }
+
+    private function inbox(array $current): Builder
+    {
+        abort_unless($current['state'] === 'completed', 403);
+
+        return DB::table('notification_recipients')->where('notification_recipients.user_id', $current['user']->id);
+    }
+}

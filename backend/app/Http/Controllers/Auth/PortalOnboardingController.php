@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Services\Notifications\PortalNotificationStore;
 use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
 use App\Services\PortalDeviceSessions;
@@ -15,7 +16,12 @@ use Illuminate\Validation\ValidationException;
 
 final class PortalOnboardingController
 {
-    public function __construct(private PortalSession $sessions, private PortalDeviceSessions $devices, private PortalAccountAccess $access) {}
+    public function __construct(
+        private PortalSession $sessions,
+        private PortalDeviceSessions $devices,
+        private PortalAccountAccess $access,
+        private PortalNotificationStore $notifications,
+    ) {}
 
     public function status(Request $request): JsonResponse
     {
@@ -69,6 +75,7 @@ final class PortalOnboardingController
             ]);
             if ($creative) {
                 DB::table('creative_approval_requests')->insert(['user_id' => $user->id, 'status' => 'pending']);
+                $this->notifications->applicationSubmitted($user->id);
             } else {
                 DB::table('user_roles')->insert(['user_id' => $user->id, 'role' => 'member', 'access_enabled' => true]);
             }
@@ -126,6 +133,7 @@ final class PortalOnboardingController
             $approval->update(['status' => 'approved', 'reviewer_id' => $reviewer['user']->id, 'role' => $role, 'decided_at' => now()]);
             DB::table('onboarding_states')->where('user_id', $candidate)->update(['status' => 'completed', 'completed_at' => now()]);
             $this->devices->audit('creative_approved', $candidate, 'doran');
+            $this->notifications->applicationApproved($candidate);
 
             return response()->json(['state' => 'completed', 'role' => $role]);
         });

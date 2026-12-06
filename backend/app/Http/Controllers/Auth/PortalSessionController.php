@@ -132,6 +132,7 @@ final class PortalSessionController
             'name' => $current['user']->name,
             'role' => $current['role'],
             'account' => route('portal.account.profile', absolute: false),
+            'notifications' => route('portal.notifications.index', absolute: false),
             'permissions' => $current['role'] === 'member' && $this->access->activeHrdGrant($current['user']->id)->exists()
                 ? [PortalAccountAccess::HRD_ASSESSMENT] : [],
         ];

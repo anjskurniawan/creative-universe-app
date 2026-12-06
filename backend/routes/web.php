@@ -19,6 +19,7 @@ use App\Http\Controllers\FixturePhotoController;
 use App\Http\Controllers\FixtureSupportController;
 use App\Http\Controllers\FixtureVideoController;
 use App\Http\Controllers\PortalLoginSupportController;
+use App\Http\Controllers\PortalNotificationController;
 use App\Http\Middleware\RequireDevelopmentAdmin;
 use App\Http\Middleware\RequireLocalPortalFixture;
 use Illuminate\Support\Facades\Route;
@@ -53,7 +54,7 @@ Route::prefix('api/portal')->name('portal.')
     ->controller(PortalOnboardingController::class)->group(function () {
         Route::get('onboarding', 'status')->name('onboarding');
         Route::post('onboarding', 'submit');
-        Route::get('creative-approvals', 'index');
+        Route::get('creative-approvals', 'index')->name('creative-approvals');
         Route::get('creative-approvals/{candidate}', 'show')->whereNumber('candidate');
         Route::post('creative-approvals/{candidate}/decision', 'decision')->whereNumber('candidate');
     });
@@ -90,9 +91,18 @@ Route::prefix('api/portal/support')->name('portal.support.')
     ->controller(PortalLoginSupportController::class)->group(function () {
         Route::post('login-tickets', 'store')->middleware('throttle:10,1,portal-login-support');
         Route::get('login-queue', 'queue')->name('login-queue');
-        Route::get('login-queue/{reference}', 'show')->whereUuid('reference');
+        Route::get('login-queue/{reference}', 'show')->whereUuid('reference')->name('login-detail');
         Route::post('login-queue/{reference}/{action}', 'update')->whereUuid('reference')
             ->whereIn('action', ['assign', 'reopen', 'status', 'follow-up', 'request-handoff']);
+    });
+
+Route::prefix('api/portal/notifications')->name('portal.notifications.')
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalNotificationController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('read-all', 'readAll');
+        Route::post('{notification}/read', 'read')->whereNumber('notification');
+        Route::post('{notification}/open', 'open')->whereNumber('notification');
     });
 
 // Fixture routes retain their separate testing-only gate.

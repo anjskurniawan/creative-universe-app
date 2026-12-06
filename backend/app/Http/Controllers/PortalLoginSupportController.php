@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Notifications\PortalNotificationStore;
 use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
+use App\Services\Support\LoginTicketAccess;
 use App\Services\Support\LoginTicketIntake;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -15,7 +17,12 @@ final class PortalLoginSupportController
 {
     private const ACTIVE = ['in_progress', 'waiting_for_information'];
 
-    public function __construct(private PortalSession $sessions, private PortalAccountAccess $access) {}
+    public function __construct(
+        private PortalSession $sessions,
+        private PortalAccountAccess $access,
+        private LoginTicketAccess $tickets,
+        private PortalNotificationStore $notifications,
+    ) {}
 
     public function store(Request $request, LoginTicketIntake $intake): JsonResponse
     {
@@ -25,7 +32,7 @@ final class PortalLoginSupportController
     public function queue(Request $request): JsonResponse
     {
         $current = $this->sessions->current($request);
-        $tickets = $this->visibleTickets($current);
+        $tickets = $this->tickets->query($current);
         $filters = $request->validate([
             'status' => ['sometimes', 'required', Rule::in(['open', ...self::ACTIVE, 'resolved'])],
             'q' => ['sometimes', 'required', 'string', 'max:200'],
@@ -43,7 +50,7 @@ final class PortalLoginSupportController
 
     public function show(Request $request, string $reference): JsonResponse
     {
-        $ticket = $this->visibleTickets($this->sessions->current($request))->where('reference', $reference)->first([
+        $ticket = $this->tickets->query($this->sessions->current($request))->where('reference', $reference)->first([
             'id', 'reference', 'status', 'assignee_id', 'summary', 'email', 'whatsapp', 'created_at',
         ]);
         abort_if($ticket === null, 404);
@@ -59,7 +66,7 @@ final class PortalLoginSupportController
         return $this->sessions->transaction($request, function (array $current) use ($request, $reference, $action): JsonResponse {
             $assignment = in_array($action, ['assign', 'reopen'], true);
             abort_if($assignment && $current['role'] !== 'admin', 403);
-            $ticket = $this->visibleTickets($current)->where('reference', $reference)->first();
+            $ticket = $this->tickets->query($current)->where('reference', $reference)->first();
             abort_if($ticket === null, 404);
             $actor = $current['user']->id;
             abort_unless($assignment || $ticket->assignee_id === $actor, 403);
@@ -97,6 +104,9 @@ final class PortalLoginSupportController
                 'channel' => $data['channel'] ?? null, 'summary' => $data['summary'] ?? null, 'reason' => $data['reason'] ?? null,
                 'created_at' => now(),
             ]);
+            if ($assignment) {
+                $this->notifications->loginTicketAssigned($reference, $key, $changes['assignee_id']);
+            }
 
             return $this->state((object) array_replace((array) $ticket, $changes));
         });
@@ -129,17 +139,6 @@ final class PortalLoginSupportController
         abort_if($ticket->status === $data['status'], 409);
 
         return ['status' => $data['status']];
-    }
-
-    private function visibleTickets(array $current): Builder
-    {
-        abort_unless($current['state'] === 'completed' && in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true), 403);
-        $query = DB::table('support_login_tickets');
-        if ($current['role'] !== 'admin') {
-            $query->where('assignee_id', $current['user']->id);
-        }
-
-        return $query;
     }
 
     private function state(object $ticket): JsonResponse
