@@ -6,15 +6,15 @@ Mandat eksekusi: [workflow tujuh goal](BACKEND_REMAINING_WORK.md). Baseline audi
 
 | Goal | Status | Sisa utama / posisi |
 | --- | --- | --- |
-| G01 Portal Foundation | IN PROGRESS | Kebijakan akun/akses yang tersisa, integrasi port Doran dan lifecycle operasional; verifikasi provider resmi ditunda. |
+| G01 Portal Foundation | IN PROGRESS (aktif) | Kebijakan akun/akses yang tersisa, integrasi port Doran dan lifecycle operasional; verifikasi provider resmi ditunda. |
 | G02 Main App | IN PROGRESS | Katalog modul, dashboard, tiket biasa, file privat dan integrasi notifikasi. |
 | G03 ODCS Design | IN PROGRESS | Perubahan target, urgent, reassign, file/serah terima/rating, external task, Big Project. |
 | G04 ODCS Video dan Foto | IN PROGRESS | PIC, praproduksi, moodboard, agenda, workflow produksi/revisi/serah terima. |
 | G05 Creative Space | IN PROGRESS | Profil kerja, assessment, rubrik/presensi/bukti, rapor/PDF. |
-| G06 Retail Store | IN PROGRESS (aktif) | Alur KV dan Branding tersedia di development. Verifikasi batas file serta integrasi dan transisi sebelum menutup goal. |
+| G06 Retail Store | FEATURE COMPLETE | Alur KV, Branding, kalender, akses, notifikasi dan laporan berjalan pada API development. Kebijakan file resmi dan integrasi eksternal tercatat sebagai deferred. |
 | G07 Form | IN PROGRESS | Publish, response login/publik, edit, izin, filter/ekspor. |
 
-**Goal selesai: 0/7.** Perbarui hanya berdasarkan DoD, bukan jumlah task/commit. Next action: G06, mulai dari paket checklist 27 dan selesaikan workflow KV; gunakan dependency bersama seperlunya. Goal lain berstatus parsial, bukan berarti dikerjakan paralel. Catatan historis berikut tetap dipertahankan; tambah ringkasan checkpoint koheren, bukan receipt tiap endpoint.
+**Goal selesai: 1/7.** Berikutnya G01 Portal Foundation. Rekonsiliasi akun, kredensial, role dan sesi terhadap PRD serta implementasi Portal development, lalu selesaikan gap fungsional yang tersisa. Catatan historis berikut tetap dipertahankan.
 
 ### G06 checkpoint KV Management
 
@@ -59,6 +59,12 @@ Pembuatan task KV kini mengembalikan daftar kandidat dari katalog ketika identit
 Tes lanjutan membuktikan perpindahan divisi Designer mencabut akses task dan file KV melalui sesi yang sama, sedangkan histori penugasan tetap terbaca Manajer. Tes terarah Retail lulus **8 tes / 244 asersi**. G06 tetap IN PROGRESS.
 
 Admin dan Manajer dapat mencari daftar Designer aktif untuk penugasan KV. Daftar menggunakan sumber akun yang sama dengan validasi penyimpanan, sehingga anggota yang berpindah divisi tidak lagi muncul. Tes terarah Retail lulus **8 tes / 249 asersi**. G06 tetap IN PROGRESS.
+
+### Penutupan G06 pada Milestone 1
+
+Pada kode `8132412`, API development mencakup katalog cabang/vendor dan agenda Branding, pembuatan task KV dengan cabang baru atau yang ada, Designer dan CC, file berversi, ACC eksternal, pengiriman atau pembatalan, histori, notifikasi serta laporan berizin. Skenario role dan perpindahan, perubahan deadline, file dan versi, retry, laporan serta akses CC telah diuji. Regresi penutupan `vendor/bin/phpunit --do-not-cache-result` menggunakan PHP 8.5.13 dan SQLite lulus **121 tes / 2.627 asersi**.
+
+G06 dinyatakan **FEATURE COMPLETE untuk Milestone 1** pada batas API development. Implementasi file memakai penyimpanan privat pada database development dan pemeriksaan integritas. Jenis, ukuran, retensi dan pengamanan file resmi tetap OD-08. Sumber master cabang resmi, aturan pembanding otomatis dan indikator perhatian menunggu OD-13. Pengiriman email dicatat sebagai kejadian eksternal. Tidak ada klaim validasi staging, MySQL HTTP atau produksi.
 
 Deferred pasca-M1: full MySQL acceptance, staging/provider resmi, security/performance lanjutan, backup/restore, production readiness. Blocker fungsional yang benar-benar belum teratasi tetap tercatat dan menahan goal terkait.
 
