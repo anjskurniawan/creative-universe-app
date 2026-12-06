@@ -1029,6 +1029,61 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseCount('fixture_form_responses', 0);
     }
 
+    public function test_internal_video_and_photo_intake_preserve_briefs_and_versioned_video_acc(): void
+    {
+        $this->setUpPortal();
+        $manager = $this->submitCreative('manager', 'employee-one');
+        $crew = $this->submitCreative('crew', 'employee-two');
+        $this->login('owner', 'employee-three');
+        $this->requestFrom('owner', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $this->approve('admin', $crew, 'creative_video')->assertOk();
+        $root = '/api/portal/odcs/production/requests';
+        $initial = ['kind' => 'video', 'key' => (string) Str::uuid(), 'details' => ['title' => 'Internal video']];
+        $this->requestFrom('crew', 'POST', $root, $initial)->assertForbidden();
+        $this->requestFrom('manager', 'POST', $root, $initial)->assertForbidden();
+        $video = $this->requestFrom('owner', 'POST', $root, $initial)->assertCreated()->assertJsonPath('status', 'draft')->json('id');
+        $this->requestFrom('owner', 'POST', $root, $initial)->assertOk()->assertJsonPath('id', $video);
+        $this->requestFrom('manager', 'GET', "$root/$video")->assertNotFound();
+        $this->requestFrom('owner', 'POST', "$root/$video/submit", ['version' => 1])->assertUnprocessable();
+        $this->requestFrom('owner', 'POST', "$root/$video/brief-acc", ['version' => 1])->assertConflict();
+        $details = [
+            'title' => 'Internal video', 'purpose' => 'Internal training', 'duration_seconds' => 90, 'concept' => 'Demonstration',
+            'distribution_channel' => 'Internal learning portal', 'reference_links' => ['https://example.test/reference'],
+        ];
+        $this->requestFrom('owner', 'PUT', "$root/$video/brief", ['version' => 1, 'details' => $details + ['account' => 'unknown']])->assertUnprocessable();
+        $this->requestFrom('owner', 'PUT', "$root/$video/brief", ['version' => 1, 'details' => $details])->assertOk()->assertJsonPath('brief_version', 2);
+        $this->requestFrom('owner', 'POST', "$root/$video/submit", ['version' => 1])->assertConflict();
+        $this->requestFrom('owner', 'POST', "$root/$video/submit", ['version' => 2])->assertOk()->assertJsonPath('status', 'brief_review');
+        $this->requestFrom('manager', 'GET', "$root?kind=video")->assertOk()->assertJsonPath('data.0.title', 'Internal video');
+        $this->requestFrom('crew', 'GET', "$root/$video")->assertNotFound();
+        $this->requestFrom('admin', 'POST', "$root/$video/brief-acc", ['version' => 2])->assertForbidden();
+        $this->requestFrom('manager', 'POST', "$root/$video/brief-acc", ['version' => 2])->assertOk()->assertJsonPath('approved_brief_version', null);
+        $updated = ['concept' => 'Demonstration for new staff'] + $details;
+        $this->requestFrom('owner', 'PUT', "$root/$video/brief", ['version' => 2, 'details' => $updated])->assertOk()->assertJsonPath('brief_version', 3);
+        $this->requestFrom('owner', 'POST', "$root/$video/brief-acc", ['version' => 2])->assertConflict();
+        $this->requestFrom('owner', 'POST', "$root/$video/brief-acc", ['version' => 3])->assertOk()->assertJsonPath('status', 'brief_review');
+        $this->requestFrom('manager', 'POST', "$root/$video/brief-acc", ['version' => 3])->assertOk()
+            ->assertJsonPath('status', 'preproduction')->assertJsonPath('approved_brief_version', 3);
+        $this->requestFrom('manager', 'POST', "$root/$video/brief-acc", ['version' => 3])->assertOk();
+        $this->requestFrom('owner', 'PUT', "$root/$video/brief", ['version' => 3, 'details' => $details])->assertConflict();
+        $this->requestFrom('owner', 'GET', "$root/$video/briefs")->assertOk()->assertJsonPath('data.0.details.concept', 'Demonstration for new staff')
+            ->assertJsonCount(2, 'data.0.approvals')->assertJsonCount(1, 'data.1.approvals')->assertJsonPath('data.1.details.concept', 'Demonstration');
+        $this->assertDatabaseCount('production_brief_approvals', 3);
+
+        $photo = $this->requestFrom('owner', 'POST', $root, [
+            'key' => (string) Str::uuid(), 'kind' => 'photo',
+            'details' => ['title' => 'Product photo', 'photo_kind' => 'product', 'subject' => 'Synthetic camera'],
+        ])->assertCreated()->json('id');
+        $this->requestFrom('owner', 'POST', "$root/$photo/submit", ['version' => 1])->assertOk()->assertJsonPath('status', 'photo_pending');
+        $this->requestFrom('manager', 'GET', "$root?kind=photo")->assertOk()->assertJsonPath('data.0.id', $photo);
+        $this->requestFrom('manager', 'POST', "$root/$photo/brief-acc", ['version' => 1])->assertNotFound();
+        $this->requestFrom('crew', 'GET', "$root/$photo")->assertNotFound();
+        $this->assertDatabaseCount('fixture_video_tasks', 0);
+        $this->assertDatabaseCount('fixture_photo_tasks', 0);
+    }
+
     private function setUpDesignReviewTeam(): int
     {
         $this->setUpPortal();

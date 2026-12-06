@@ -9,7 +9,7 @@ final class PortalAccountAccess
 {
     public const HRD_ASSESSMENT = 'assessment.hrd';
 
-    public function canDraftDesign(string $role): bool
+    public function canOrderOdcs(string $role): bool
     {
         return in_array($role, ['member', 'admin', ...PortalSession::CREATIVE_LEADERS], true);
     }

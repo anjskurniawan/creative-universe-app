@@ -29,6 +29,7 @@ use App\Http\Controllers\PortalFormDraftController;
 use App\Http\Controllers\PortalLoginSupportController;
 use App\Http\Controllers\PortalMessageController;
 use App\Http\Controllers\PortalNotificationController;
+use App\Http\Controllers\PortalProductionIntakeController;
 use App\Http\Middleware\RequireDevelopmentAdmin;
 use App\Http\Middleware\RequireLocalPortalFixture;
 use Illuminate\Support\Facades\Route;
@@ -200,6 +201,17 @@ Route::prefix('api/portal/forms/drafts')->middleware(RequireDevelopmentAdmin::cl
         Route::get('{form}', 'show')->whereNumber('form');
         Route::put('{form}', 'update')->whereNumber('form');
         Route::post('{form}/preview', 'preview')->whereNumber('form');
+    });
+
+Route::prefix('api/portal/odcs/production/requests')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalProductionIntakeController::class)->group(function () {
+        Route::get('', 'index');
+        Route::post('', 'store');
+        Route::get('{production}', 'show')->whereNumber('production');
+        Route::get('{production}/briefs', 'history')->whereNumber('production');
+        Route::put('{production}/brief', 'updateBrief')->whereNumber('production');
+        Route::post('{production}/submit', 'submit')->whereNumber('production');
+        Route::post('{production}/brief-acc', 'approveVideoBrief')->whereNumber('production');
     });
 
 // Fixture routes retain their separate testing-only gate.

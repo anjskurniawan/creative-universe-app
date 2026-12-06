@@ -216,7 +216,7 @@ final class PortalDesignRequestController
 
     private function owner(array $current): int
     {
-        abort_unless($current['state'] === 'completed' && $this->accounts->canDraftDesign($current['role']), 403);
+        abort_unless($current['state'] === 'completed' && $this->accounts->canOrderOdcs($current['role']), 403);
 
         return $current['user']->id;
     }
