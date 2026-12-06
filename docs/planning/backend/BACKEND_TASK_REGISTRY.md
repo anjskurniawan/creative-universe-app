@@ -1,5 +1,7 @@
 # Backend Task Registry — P1 Fondasi Portal
 
+> **Mandat eksekusi aktif (6 Desember 2026):** Gunakan [Backend Feature Completion, workflow tujuh goal](BACKEND_REMAINING_WORK.md) untuk prioritas, Definition of Done, cadence pengujian, dokumentasi dan batas selesai. Dokumen ini dipertahankan sebagai acuan historis/kebutuhan dan dependensi; instruksi routing, granularitas, gate dan acceptance lama tidak menjadi kewajiban eksekusi Milestone 1. PRD, aturan bisnis dan keputusan produk yang sah tetap berlaku.
+
 Revisi 1.0 · untuk Orchestrator. [Roadmap dan bukti baseline](BACKEND_MASTER_PLAN.md) · [Keputusan dan pemilik](BACKEND_OPEN_DECISIONS.md). ID stabil adalah ID unit rencana, bukan ID kartu. Artefak/paths di bawah adalah target kerja nanti, bukan file yang sudah dibuat. Tidak ada task yang sudah dijalankan atau dirutekan.
 
 ## Queue dan pembagian gelombang

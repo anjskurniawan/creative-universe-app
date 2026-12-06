@@ -1,5 +1,7 @@
 # Creative Universe — Backend Master Plan
 
+> **Mandat eksekusi aktif (6 Desember 2026):** Gunakan [Backend Feature Completion, workflow tujuh goal](BACKEND_REMAINING_WORK.md) untuk prioritas, Definition of Done, cadence pengujian, dokumentasi dan batas selesai. Dokumen ini dipertahankan sebagai acuan historis/kebutuhan dan dependensi; instruksi routing, granularitas, gate dan acceptance lama tidak menjadi kewajiban eksekusi Milestone 1. PRD, aturan bisnis dan keputusan produk yang sah tetap berlaku.
+
 Revisi 1.0 · penerima: Orchestrator · status: handoff perencanaan, bukan izin eksekusi. Mulai dari [Task Registry](BACKEND_TASK_REGISTRY.md) untuk P1 dan [Open Decisions](BACKEND_OPEN_DECISIONS.md) untuk membuka blocker. Nomor fase adalah urutan dependensi dan prioritas usulan, bukan komitmen tanggal atau urutan rilis produksi.
 
 ## 1. Baseline dan sumber

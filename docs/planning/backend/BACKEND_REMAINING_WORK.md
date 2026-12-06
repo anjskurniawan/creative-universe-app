@@ -1,10 +1,68 @@
-# 43 paket kerja tersisa untuk backend Creative Universe
+# Backend Feature Completion | Workflow Eksekusi Aktif
+
+Berlaku sejak 6 Desember 2026. Mandat pemilik project: selesaikan fitur backend Creative Universe terlebih dahulu. Dokumen ini menggantikan **metode eksekusi** 43 paket, sequencing task historis, dan kewajiban acceptance per slice yang terdapat dalam dokumen perencanaan terdahulu. Tidak mengganti PRD, aturan bisnis, scope produk, bukti historis, maupun keputusan produk yang sah.
+
+## Target akhir: 7/7 goal modul Feature Complete
+
+Scope saat ini adalah backend Laravel monolith yang berfungsi end-to-end melalui API development, dapat dikonsumsi frontend, dan memenuhi kebutuhan fungsional wajib Guidebook. Pertahankan PHP/Laravel/Sanctum/Pusher dan lock yang tersedia. Gunakan SQLite untuk development dan functional testing. Jangan rebuild, mengubah frontend, menambah framework/dependency tanpa kebutuhan, atau memperluas arsitektur dan scope.
+
+| Goal | Modul | Checklist lama | Kriteria hasil akhir fungsional |
+| --- | --- | --- | --- |
+| G01 | Portal Foundation | Bagian fondasi dari 1 dan 5; FND-01–03 | Login terpadu, onboarding dan approval/rejection, role dan izin, pengelolaan akun dan kredensial, perangkat/sesi, profil dan lifecycle akun berjalan dari awal sampai akhir; Doran melalui port/sandbox development bila provider resmi belum tersedia. |
+| G02 | Main App | 2–6 (bagian profil pada G01); MAIN-01–03 | Home/katalog modul, dashboard Admin/Pimpinan, tiket biasa dan login, direct/group chat, lampiran privat, inbox, event/notifikasi dan retry berjalan dengan akses yang tepat; transport Pusher dapat diuji lokal tanpa provider resmi. |
+| G03 | ODCS Design | 7–15; DES-01–06 | Request sampai serah terima/rating, kalender/kapasitas/SLA, review dan revisi, perubahan target, urgent, reassign, pembatalan, file privat, cetak/GA, tugas eksternal dan Big Project/milestone berjalan sesuai Guidebook. |
+| G04 | ODCS Video dan Foto | 16–22; PRO-01–03 | Brief dan persetujuan, penugasan PIC, naskah/timeline, moodboard, shooting/foto/editing, agenda bersama, versi hasil, review/revisi, serah terima dan catatan publikasi berjalan; kuota hanya jika masuk scope yang disetujui. |
+| G05 | Creative Space | 23–26; CSP-01–03 | Direktori/profil/showcase dan histori anggota, assessment bulanan dengan rubrik/presensi dan bukti yang relevan, koreksi/penerbitan serta ringkasan/detail/PDF yang berizin berjalan. |
+| G06 | Retail Store | 27–34; RTL-01–04 | Master cabang/vendor, Branding dan kalender pembukaan, pembuatan KV, penugasan Designer/CC, versi dan ACC CEO eksternal, catatan kirim/batal, histori dan laporan performa berjalan. |
+| G07 | Form | 35–39; FRM-01–04 | Draft/preview, izin pengelola, penerbitan immutable, respons login/publik, edit sesuai izin, list/filter/ekspor dan histori berjalan; fitur opsional hanya jika disetujui. |
+
+Nomor G01–G07 adalah goal development, **bukan** gate acceptance G1–G8 pada Master Plan. Paket lama 1–39 tetap checklist traceability, termasuk bagian yang sudah diimplementasikan; jangan mengerjakan ulang hanya karena tercantum di daftar. Paket 40–43 masuk tahap selanjutnya. Tugas lintas modul tidak menjadi goal kedelapan: integrasikan ketika modul terkait dikerjakan dan buktikan seluruh integrasi internal pada akhir Milestone 1.
+
+## Definition of Done per goal
+
+Tandai FEATURE COMPLETE hanya bila semua berikut benar:
+1. Semua kebutuhan fungsional wajib PRD untuk goal tersebut tercakup. Kebutuhan opsional yang belum diputuskan dicatat, tidak diaktifkan secara diam-diam.
+2. Alur utama dan cabang bisnis yang diwajibkan dapat dijalankan end-to-end melalui API development yang terhubung dengan akun dan data operasional, bukan hanya route fixture testing.
+3. Persistensi, validasi, transisi status, transaksi, idempotency, histori dan integritas data bekerja sesuai aturan yang relevan.
+4. Autentikasi, hak akses, isolasi akun dan akses file/data berfungsi; tidak ada bypass fixture atau pelemahan proteksi untuk mengejar status selesai.
+5. Functional test relevan dan satu regresi modul/suite pada penutupan goal lulus, serta integrasi internal yang diperlukan sudah berjalan. Catat command, hasil aktual dan commit.
+
+Status goal hanya NOT STARTED, IN PROGRESS, BLOCKED, FEATURE COMPLETE. Jangan memakai jumlah commit/tes sebagai persentase completion. Jika masih ada fungsi wajib yang belum dibuat, gagal, atau memerlukan keputusan bisnis yang benar-benar menentukan perilaku, goal tetap IN PROGRESS atau BLOCKED. Jangan menandai selesai dengan mock kosong, placeholder atau sekadar tabel/endpoint. Port/adapter yang fungsional dan sandbox representatif boleh membuktikan alur development untuk integrasi eksternal; catat validasi provider resmi secara terpisah sebagai deferred, bukan PASS. Konfigurasi sintetis hanya membuktikan mesin aturan, bukan persetujuan nilai produk. Jangan mengarang kontrak atau kebijakan yang belum disetujui; gunakan konfigurasi eksplisit dan default aman, lanjutkan bagian yang sudah jelas. 
+
+## Cara bekerja
+
+- Mulai dari main terbaru, baca instruksi repository yang berlaku, progress tracker, checklist goal dan bagian Guidebook yang relevan. Rekonsiliasi dengan source/test aktual. Tidak perlu mengulang audit seluruh project tiap kali resume.
+- Satu goal aktif utama. Selesaikan workflow modul secara utuh dengan perubahan koheren dalam satu rangkaian, termasuk dependensi bersama yang sungguh diperlukan. Gunakan kembali controller/service/model/schema/tes yang sudah benar; ekstrak logika bersama hanya jika perlu. Jangan membuat lapisan fixture baru untuk fitur yang sudah memiliki implementasi operasional.
+- Implementasikan kelompok fungsi terkait, lalu jalankan tes terarah, perbaiki defect dan lanjutkan. Tidak perlu full suite, MySQL rehearsal, audit mendalam, receipt terpisah, atau commit untuk setiap endpoint. Jalankan suite penuh pada penutupan goal, setelah perubahan lintas fondasi yang berisiko, dan pada penutupan milestone; jalankan tes khusus transaksi/constraint lebih awal jika perubahan berisiko. Jangan melewatkan validasi dasar untuk menghemat token.
+- Selesaikan semua pekerjaan independen dalam goal sebelum pindah. Bila tersisa blocker eksternal/kebijakan yang nyata, catat tepatnya apa yang diperlukan, dampak, dan bagian yang sudah selesai; pindah ke goal siap berikutnya. Jangan memperluas scope atau berhenti hanya karena satu blocker. Jangan membuat ulang backlog, task registry, gate, atau dokumen baru.
+- Satu progress tracker: BACKEND_EXECUTION_PROGRESS.md. Perbarui tabel status goal, ringkasan perubahan, tes aktual, blocker/deferred dan next goal/action pada checkpoint koheren atau akhir sesi. Pertahankan catatan sebelumnya. Commit perubahan koheren; gunakan mekanisme branch/PR Codex jika diperlukan dengan base main. Jangan force push, reset destruktif, atau menimpa kerja lain.
+- Untuk efisiensi token, baca dokumen dan source sesuai goal, gunakan hasil pencarian dan tes terarah, hindari mengulang rencana yang sama atau menyalin log panjang ke laporan. Fokus pada implementasi aktual, bukan menghasilkan analisis baru.
+
+## Tiga milestone dan batas selesai
+
+| Milestone | Target | Kapan dikerjakan |
+| --- | --- | --- |
+| M1 Backend Feature Complete | 7/7 goal FEATURE COMPLETE, semua workflow wajib dan integrasi internal lulus regresi SQLite, API siap digunakan untuk pengembangan frontend; daftar validasi eksternal/deferred eksplisit. | **Sekarang.** Berhenti ketika terpenuhi dan laporkan hasil final. |
+| M2 Backend Validated | Full domain/HTTP acceptance MySQL target, regresi dan integrasi lintas modul, perbaikan defect; bukti yang dapat ditelusuri. | Setelah M1, dengan mandat berikutnya. |
+| M3 Backend Production Ready | Doran/Pusher resmi, staging, audit keamanan lanjutan, performa, backup/restore, operasi, migrasi data jika disetujui, deployment readiness dan acceptance release. | Setelah M2, dengan akses dan mandat yang sesuai. |
+
+Paket lama 40–43 tidak menjadi syarat M1. Jangan menjalankan full MySQL acceptance, staging, deployment, optimasi performa, audit keamanan mendalam atau drill restore saat mengejar M1. Pertahankan kompatibilitas MySQL pada schema/query baru; verifikasi terarah bila perubahan berisiko tinggi, bukan ritual setiap perubahan kecil. Keamanan dasar, integritas data, tes regresi, dan implementasi integrasi internal tetap wajib.
+
+## Posisi mulai
+
+Checkpoint audit kode: 9c15404. Lanjutkan **G06 Retail Store** dari paket lama 27 (KV Management), karena Branding/katalog sudah tersedia dan ini pekerjaan aktif terakhir. Selesaikan juga laporan performa dan master cabang yang dapat diimplementasikan; provider email dan impor data produksi bukan prasyarat lokal. Jika perlu file privat atau izin bersama, implementasikan bagian shared yang dibutuhkan tanpa memperluas menjadi audit keseluruhan. Setelah G06, pilih goal dengan dependency yang siap (utamakan penutupan fondasi/Main App yang diperlukan lintas modul). Jangan mengulang modul yang sudah memenuhi DoD. Gunakan tabel progress tracker, bukan estimasi historis, untuk menentukan sisa pekerjaan. 
+
+## Lampiran: checklist dan estimasi historis
+
+Bagian di bawah adalah daftar 43 paket pada checkpoint awal. Estimasi 57–88 hari kerja adalah perkiraan developer manusia mencakup staging/acceptance, bukan target waktu Codex atau M1. Pengelompokan tujuh goal mengurangi overhead koordinasi, bukan menghapus pekerjaan fungsional. Tidak ada pengukuran telemetry token/durasi yang membuktikan penghematan aktual.
+
+### 43 paket kerja tersisa (snapshot historis)
 
 Daftar ini memecah pekerjaan tersisa pada checkpoint `9c1540444e92a615ea7e1b5dda8579e00296ca78` menjadi paket implementasi dan pengujian. Nomor paket memudahkan pelacakan. Kolom acuan menunjukkan kebutuhan PRD dan keputusan produk yang berpengaruh. Gunakan [progres eksekusi](BACKEND_EXECUTION_PROGRESS.md) untuk status terbaru dan hasil uji aktual.
 
 Pada checkpoint tersebut, regresi development lulus 118 tes dan 2.459 asersi. SQLite development dan MySQL disposable telah menerapkan 41 migrasi. Bukti MySQL mencakup skema dan beberapa constraint, termasuk konflik timer Design dan ACC Video. Uji HTTP operasional dengan MySQL serta penerimaan G1–G8 masih terbuka.
 
-## Ringkasan estimasi
+## Ringkasan estimasi historis
 
 | Area | Paket | Hari kerja |
 | --- | ---: | ---: |
@@ -99,7 +157,7 @@ Estimasi setara dengan sekitar **12–18 minggu untuk satu developer penuh waktu
 
 ## Titik mulai
 
-**Paket 27 siap dilanjutkan** dengan katalog cabang dan vendor yang sudah ada di Portal development. Gunakan aturan Guidebook untuk aksi dan izin yang sudah jelas. Pekerjaan yang bergantung pada kontrak, kebijakan atau data eksternal dilacak melalui ID OD yang terkait. Catat implementasi, hasil uji dan commit setiap paket di [dokumen progres](BACKEND_EXECUTION_PROGRESS.md).
+Checkpoint historis: paket 27 siap dilanjutkan. Untuk eksekusi aktif, gunakan G06 dan metode tujuh goal di bagian atas dokumen ini. Catat progres per goal/checkpoint koheren di dokumen progres, bukan per paket.
 
 ## Referensi
 

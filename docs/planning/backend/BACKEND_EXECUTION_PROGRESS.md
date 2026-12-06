@@ -1,5 +1,23 @@
 # Progres Eksekusi Backend Creative Universe
 
+## Status aktif | Milestone 1: Backend Feature Complete
+
+Mandat eksekusi: [workflow tujuh goal](BACKEND_REMAINING_WORK.md). Baseline audit implementasi 9c15404, 6 Desember 2026. 118 tes / 2.459 asersi dilaporkan lulus, 41 migrasi. Tidak ada goal yang sudah terbukti memenuhi seluruh DoD. Angka 0/7 bukan ukuran volume pekerjaan yang selesai.
+
+| Goal | Status | Sisa utama / posisi |
+| --- | --- | --- |
+| G01 Portal Foundation | IN PROGRESS | Kebijakan akun/akses yang tersisa, integrasi port Doran dan lifecycle operasional; verifikasi provider resmi ditunda. |
+| G02 Main App | IN PROGRESS | Katalog modul, dashboard, tiket biasa, file privat dan integrasi notifikasi. |
+| G03 ODCS Design | IN PROGRESS | Perubahan target, urgent, reassign, file/serah terima/rating, external task, Big Project. |
+| G04 ODCS Video dan Foto | IN PROGRESS | PIC, praproduksi, moodboard, agenda, workflow produksi/revisi/serah terima. |
+| G05 Creative Space | IN PROGRESS | Profil kerja, assessment, rubrik/presensi/bukti, rapor/PDF. |
+| G06 Retail Store | IN PROGRESS (aktif) | Lanjutkan KV lifecycle end-to-end, data cabang dan laporan performa. |
+| G07 Form | IN PROGRESS | Publish, response login/publik, edit, izin, filter/ekspor. |
+
+**Goal selesai: 0/7.** Perbarui hanya berdasarkan DoD, bukan jumlah task/commit. Next action: G06, mulai dari paket checklist 27 dan selesaikan workflow KV; gunakan dependency bersama seperlunya. Goal lain berstatus parsial, bukan berarti dikerjakan paralel. Catatan historis berikut tetap dipertahankan; tambah ringkasan checkpoint koheren, bukan receipt tiap endpoint.
+
+Deferred pasca-M1: full MySQL acceptance, staging/provider resmi, security/performance lanjutan, backup/restore, production readiness. Blocker fungsional yang benar-benar belum teratasi tetap tercatat dan menahan goal terkait.
+
 ## Baseline Codex Cloud
 
 - Aplikasi `main` pada `2f2f5c176b8b21535d5414cb28ee1b76abd2b260`, checkout bersih dari GitHub. Perubahan dikerjakan pada branch `codex/backend-continuation`.

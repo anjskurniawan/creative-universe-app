@@ -1,5 +1,7 @@
 # Creative Universe | Backend Implementation Gap & Handover
 
+> **Mandat eksekusi aktif (6 Desember 2026):** Gunakan [Backend Feature Completion, workflow tujuh goal](BACKEND_REMAINING_WORK.md) untuk prioritas, Definition of Done, cadence pengujian, dokumentasi dan batas selesai. Dokumen ini dipertahankan sebagai acuan historis/kebutuhan dan dependensi; instruksi routing, granularitas, gate dan acceptance lama tidak menjadi kewajiban eksekusi Milestone 1. PRD, aturan bisnis dan keputusan produk yang sah tetap berlaku.
+
 Tanggal audit: 6 Desember 2026 (WIB)  
 Status: baseline handover pengembangan backend, bukan acceptance produk atau persetujuan rilis.  
 Target: melanjutkan implementasi Laravel 13 dari main melalui Codex Cloud tanpa mengulang rebuild.
