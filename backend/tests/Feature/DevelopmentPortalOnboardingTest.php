@@ -1320,6 +1320,9 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $file = $this->requestFrom('first', 'POST', "$root/$task/files", [
             'key' => (string) Str::uuid(), 'kind' => 'draft', 'file' => UploadedFile::fake()->createWithContent('draft.txt', 'original'),
         ])->assertCreated()->json('id');
+        $fileNotice = DB::table('notifications')->where(['type' => 'retail_kv_updated', 'target' => (string) $task])->orderByDesc('id')->value('id');
+        $this->assertDatabaseHas('notification_recipients', ['notification_id' => $fileNotice, 'user_id' => $manager]);
+        $this->requestFrom('manager', 'POST', "/api/portal/notifications/$fileNotice/open")->assertOk()->assertJsonPath('destination', "$root/$task");
         $this->requestFrom('manager', 'PATCH', "$root/$task/people", ['assignees' => [$second]])->assertOk();
         $this->requestFrom('first', 'GET', "$root/$task")->assertNotFound();
         $this->requestFrom('first', 'GET', "$root/$task/files/$file")->assertNotFound();
