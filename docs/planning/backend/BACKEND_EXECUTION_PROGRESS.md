@@ -30,6 +30,8 @@ Laporan menampilkan rata-rata waktu tunggu task aktif menurut status dan task pe
 
 Perubahan task KV kini menghasilkan notifikasi persisten bagi peserta task selain pelaku melalui inbox dan antrean delivery yang ada. Tujuan notifikasi memeriksa akses task terkini. Tes `vendor/bin/phpunit --do-not-cache-result --filter "test_retail_kv_creation|test_notification_recipients|FixtureRetail"` lulus **7 tes / 187 asersi**, termasuk pembukaan tujuan sebelum dan setelah CC dicabut. G06 tetap IN PROGRESS. Lanjutkan perbandingan laporan, pemeriksaan file dan regresi goal.
 
+Periode laporan KV dan tanggal pengiriman dibandingkan berdasarkan WIB, sementara timestamp tersimpan UTC. Tes batas tengah malam WIB dan regresi Retail `vendor/bin/phpunit --do-not-cache-result --filter "test_retail_kv_creation|FixtureRetail"` lulus **6 tes / 144 asersi**. G06 masih IN PROGRESS.
+
 Deferred pasca-M1: full MySQL acceptance, staging/provider resmi, security/performance lanjutan, backup/restore, production readiness. Blocker fungsional yang benar-benar belum teratasi tetap tercatat dan menahan goal terkait.
 
 ## Baseline Codex Cloud

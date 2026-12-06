@@ -200,7 +200,9 @@ final class PortalRetailKvController
         abort_unless($current['state'] === 'completed' && (in_array($current['role'], PortalSession::CREATIVE_LEADERS, true)
             || $this->accounts->activePermission($current['user']->id, self::REPORT_PERMISSION)->exists()), 403);
         $period = $request->validate(['from' => ['required', 'date_format:Y-m-d'], 'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from']]);
-        $tasks = DB::table('retail_kv_tasks')->whereBetween('created_at', [$period['from'].' 00:00:00', $period['to'].' 23:59:59'])->get();
+        $from = CarbonImmutable::parse($period['from'], 'Asia/Jakarta')->startOfDay()->utc();
+        $until = CarbonImmutable::parse($period['to'], 'Asia/Jakarta')->addDay()->startOfDay()->utc();
+        $tasks = DB::table('retail_kv_tasks')->where('created_at', '>=', $from)->where('created_at', '<', $until)->get();
         $statuses = $tasks->countBy('status');
         $totals = ['on_time' => 0, 'sent_late' => 0, 'open_overdue' => 0, 'no_deadline' => 0];
         $durations = [];
@@ -215,7 +217,8 @@ final class PortalRetailKvController
             if ($task->deadline === null) {
                 $totals['no_deadline']++;
             } elseif ($task->sent_at !== null) {
-                $totals[substr($task->sent_at, 0, 10) <= $task->deadline ? 'on_time' : 'sent_late']++;
+                $sentDate = CarbonImmutable::parse($task->sent_at, 'UTC')->setTimezone('Asia/Jakarta')->toDateString();
+                $totals[$sentDate <= $task->deadline ? 'on_time' : 'sent_late']++;
             } elseif ($task->deadline < $today) {
                 $totals['open_overdue']++;
             }
