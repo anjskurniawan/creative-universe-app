@@ -16,6 +16,10 @@ Mandat eksekusi: [workflow tujuh goal](BACKEND_REMAINING_WORK.md). Baseline audi
 
 **Goal selesai: 0/7.** Perbarui hanya berdasarkan DoD, bukan jumlah task/commit. Next action: G06, mulai dari paket checklist 27 dan selesaikan workflow KV; gunakan dependency bersama seperlunya. Goal lain berstatus parsial, bukan berarti dikerjakan paralel. Catatan historis berikut tetap dipertahankan; tambah ringkasan checkpoint koheren, bukan receipt tiap endpoint.
 
+### G06 checkpoint KV Management
+
+Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.
+
 Deferred pasca-M1: full MySQL acceptance, staging/provider resmi, security/performance lanjutan, backup/restore, production readiness. Blocker fungsional yang benar-benar belum teratasi tetap tercatat dan menahan goal terkait.
 
 ## Baseline Codex Cloud

@@ -1201,6 +1201,35 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseCount('fixture_retail_openings', 0);
     }
 
+    public function test_retail_kv_creation_and_current_participant_access(): void
+    {
+        $this->setUpPortal();
+        $manager = $this->submitCreative('manager', 'employee-one');
+        $designer = $this->submitCreative('designer', 'employee-two');
+        $this->login('cc', 'employee-three');
+        $this->requestFrom('cc', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $cc = DB::table('auth_identities')->where('username', 'employee-three')->value('user_id');
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $this->approve('admin', $designer, 'creative_designer')->assertOk();
+        $store = $this->requestFrom('manager', 'POST', '/api/portal/retail/stores', [
+            'key' => (string) Str::uuid(), 'name' => 'KV branch', 'location' => 'Jakarta',
+        ])->assertCreated()->json('id');
+        $vendor = DB::table('retail_vendors')->where('code', 'fushion')->value('id');
+        $payload = ['key' => (string) Str::uuid(), 'store_id' => $store, 'vendor_id' => $vendor, 'assignees' => [$designer], 'cc' => [$cc]];
+        $root = '/api/portal/retail/tasks';
+        $this->requestFrom('designer', 'POST', $root, $payload)->assertForbidden();
+        $task = $this->requestFrom('manager', 'POST', $root, $payload)->assertCreated()->json('id');
+        $this->requestFrom('manager', 'POST', $root, $payload)->assertOk()->assertJsonPath('id', $task);
+        $this->requestFrom('manager', 'POST', $root, ['title' => 'Different'] + $payload)->assertConflict();
+        $this->requestFrom('cc', 'GET', "$root/$task")->assertOk();
+        $this->requestFrom('cc', 'PATCH', "$root/$task/people", ['cc' => []])->assertForbidden();
+        $this->requestFrom('manager', 'PATCH', "$root/$task/people", ['cc' => []])->assertOk();
+        $this->requestFrom('cc', 'GET', "$root/$task")->assertNotFound();
+        $this->requestFrom('designer', 'GET', "$root/$task")->assertOk()->assertJsonPath('history.1.type', 'people_changed');
+        $this->assertDatabaseCount('retail_kv_tasks', 1);
+    }
+
     private function setUpDesignReviewTeam(): int
     {
         $this->setUpPortal();

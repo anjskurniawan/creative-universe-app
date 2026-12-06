@@ -30,6 +30,7 @@ use App\Http\Controllers\PortalLoginSupportController;
 use App\Http\Controllers\PortalMessageController;
 use App\Http\Controllers\PortalNotificationController;
 use App\Http\Controllers\PortalProductionIntakeController;
+use App\Http\Controllers\PortalRetailKvController;
 use App\Http\Controllers\PortalRetailOpeningController;
 use App\Http\Controllers\PortalRetailStoreController;
 use App\Http\Middleware\RequireDevelopmentAdmin;
@@ -234,6 +235,14 @@ Route::prefix('api/portal/retail')->middleware(RequireDevelopmentAdmin::class.':
         Route::post('stores/{store}/openings', 'store')->whereNumber('store');
         Route::patch('openings/{opening}', 'update')->whereNumber('opening');
         Route::get('openings/{opening}/history', 'history')->whereNumber('opening');
+    });
+
+Route::prefix('api/portal/retail/tasks')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalRetailKvController::class)->group(function () {
+        Route::get('', 'index');
+        Route::post('', 'store');
+        Route::get('{task}', 'show')->whereNumber('task');
+        Route::patch('{task}/people', 'people')->whereNumber('task');
     });
 
 // Fixture routes retain their separate testing-only gate.
