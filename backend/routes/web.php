@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\DoranFixtureLoginController;
 use App\Http\Controllers\Auth\FixtureOnboardingController;
 use App\Http\Controllers\Auth\FixturePortalController;
 use App\Http\Controllers\Auth\LocalPortalSessionController;
+use App\Http\Controllers\Auth\PortalAccountController;
 use App\Http\Controllers\Auth\PortalAccountLifecycleController;
 use App\Http\Controllers\Auth\PortalOnboardingController;
 use App\Http\Controllers\Auth\PortalSessionController;
@@ -69,6 +70,19 @@ Route::prefix('api/portal/accounts/{account}')->where(['account' => '[0-9]+'])
 
 Route::patch('api/portal/account/department', [PortalAccountLifecycleController::class, 'transferOwn'])
     ->middleware(RequireDevelopmentAdmin::class.':app.development_portal');
+
+Route::prefix('api/portal/account')->name('portal.account.')
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalAccountController::class)->group(function () {
+        Route::get('/', 'profile')->name('profile');
+        Route::patch('/', 'updateProfile');
+        Route::get('preferences', 'preferences');
+        Route::put('preferences', 'savePreferences');
+        Route::get('devices', 'devices');
+        Route::delete('devices/{device}', 'revokeDevice')->whereNumber('device');
+        Route::post('logout-all', 'logoutAll');
+        Route::get('history', 'history');
+    });
 
 // Fixture routes retain their separate testing-only gate.
 Route::post('api/auth/doran/login', DoranFixtureLoginController::class)

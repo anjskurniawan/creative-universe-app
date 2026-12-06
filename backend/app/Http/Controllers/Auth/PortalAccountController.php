@@ -1,0 +1,136 @@
+<?php
+
+namespace App\Http\Controllers\Auth;
+
+use App\Services\Portal\PortalSession;
+use App\Services\PortalDeviceSessions;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+final class PortalAccountController
+{
+    public function __construct(private PortalSession $sessions, private PortalDeviceSessions $devices) {}
+
+    public function profile(Request $request): JsonResponse
+    {
+        $current = $this->fullAccess($this->sessions->current($request));
+
+        return response()->json($this->profileFields($current));
+    }
+
+    public function updateProfile(Request $request): JsonResponse
+    {
+        $profile = $this->sessions->transaction($request, function (array $current) use ($request): array {
+            $this->fullAccess($current);
+            abort_unless($current['provider'] === 'doran', 403);
+            $rules = $current['role'] === 'member'
+                ? ['name' => ['required', 'string', 'max:150']]
+                : ['whatsapp_number' => ['required', 'string', 'regex:/^\+[1-9][0-9]{6,14}$/D']];
+            if (array_diff_key($request->all(), $rules) !== []) {
+                throw ValidationException::withMessages(['profile' => 'Send only the fields editable by this account.']);
+            }
+            $data = $request->validate($rules);
+            $user = $current['user']->id;
+            $profile = $this->profileFields($current);
+            if (array_intersect_key($profile, $data) !== $data) {
+                DB::table('users')->where('id', $user)->update($data + ['updated_at' => now()]);
+                $this->devices->audit('portal_profile_updated', $user, 'doran');
+            }
+
+            return array_replace($profile, $data);
+        });
+
+        return response()->json($profile);
+    }
+
+    public function preferences(Request $request): JsonResponse
+    {
+        $current = $this->fullAccess($this->sessions->current($request));
+        $preferences = DB::table('user_preferences')->where('user_id', $current['user']->id)->first(['theme', 'language_code']);
+
+        return response()->json($preferences ?? ['theme' => 'auto', 'language_code' => 'id']);
+    }
+
+    public function savePreferences(Request $request): JsonResponse
+    {
+        $preferences = $this->sessions->transaction($request, function (array $current) use ($request): array {
+            $this->fullAccess($current);
+            $preferences = $request->validate([
+                'theme' => ['required', Rule::in(['auto', 'light', 'dark'])],
+                'language_code' => ['sometimes', 'required', Rule::in(['id'])],
+            ]) + ['language_code' => 'id'];
+            DB::table('user_preferences')->upsert([
+                $preferences + ['user_id' => $current['user']->id, 'updated_at' => now()],
+            ], ['user_id'], ['theme', 'language_code', 'updated_at']);
+
+            return $preferences;
+        });
+
+        return response()->json($preferences);
+    }
+
+    public function devices(Request $request): JsonResponse
+    {
+        $current = $this->fullAccess($this->sessions->current($request));
+
+        return response()->json(['current_device_id' => $current['device'], 'devices' => $this->devices->devices($current['user']->id)]);
+    }
+
+    public function revokeDevice(Request $request, int $device): Response
+    {
+        $this->sessions->transaction($request, function (array $current) use ($device): void {
+            $this->fullAccess($current);
+            abort_if($current['device'] === $device, 409);
+            $user = $current['user']->id;
+            abort_unless($this->devices->revoke($user, $device) === 1, 404);
+            $this->devices->audit('portal_device_revoked', $user, $current['provider']);
+        });
+
+        return response()->noContent();
+    }
+
+    public function logoutAll(Request $request): Response
+    {
+        $this->sessions->transaction($request, function (array $current) use ($request): void {
+            $this->fullAccess($current);
+            $request->validate(['confirm' => ['required', 'accepted']]);
+            $user = $current['user']->id;
+            $this->devices->revoke($user);
+            $this->devices->audit('portal_logout_all', $user, $current['provider']);
+        });
+        $this->sessions->forget($request);
+
+        return response()->noContent();
+    }
+
+    public function history(Request $request): JsonResponse
+    {
+        $current = $this->fullAccess($this->sessions->current($request));
+        $events = DB::table('auth_audit_events')->where('user_id', $current['user']->id)->orderByDesc('id')
+            ->paginate(25, ['reason_code', 'provider', 'created_at']);
+
+        return response()->json($events);
+    }
+
+    private function fullAccess(array $current): array
+    {
+        abort_unless($current['state'] === 'completed', 403);
+
+        return $current;
+    }
+
+    private function profileFields(array $current): array
+    {
+        $id = $current['user']->id;
+        $profile = DB::table('users')->leftJoin('departments', 'departments.id', '=', 'users.department_id')
+            ->where('users.id', $id)->first(['users.id', 'users.name', 'users.email', 'users.whatsapp_number', 'departments.code as department_code']);
+        abort_if($profile === null, 401);
+        $username = DB::table('auth_identities')->where(['user_id' => $id, 'provider' => $current['provider']])->value('username');
+
+        return (array) $profile + ['username' => $username, 'role' => $current['role']];
+    }
+}

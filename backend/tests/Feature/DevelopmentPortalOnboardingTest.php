@@ -217,6 +217,48 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertSame(3, DB::table('account_admin_events')->where('user_id', $member)->where('action', 'department_transferred')->count());
     }
 
+    public function test_account_settings_follow_the_current_session_and_share_preferences_across_devices(): void
+    {
+        $this->setUpPortal();
+        $this->login('member', 'employee-one');
+        $this->requestFrom('member', 'GET', '/api/portal/account')->assertForbidden();
+        $this->requestFrom('member', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $this->login('member-second', 'employee-one');
+        $this->login('other', 'employee-two');
+        $this->requestFrom('other', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $foreign = $this->requestFrom('other', 'GET', '/api/portal/account/devices')->assertOk()->json('current_device_id');
+
+        $this->requestFrom('member', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('account', '/api/portal/account');
+        $this->requestFrom('member', 'GET', '/api/portal/account')->assertOk()->assertJsonPath('username', 'employee-one')
+            ->assertJsonMissingPath('password_hash');
+        $this->requestFrom('member', 'PATCH', '/api/portal/account', ['name' => 'Synthetic Renamed', 'username' => 'fake'])->assertUnprocessable();
+        $this->requestFrom('member', 'PATCH', '/api/portal/account', ['name' => 'Synthetic Renamed'])
+            ->assertOk()->assertJsonPath('name', 'Synthetic Renamed');
+        $this->requestFrom('member-second', 'GET', '/api/portal/account')->assertOk()->assertJsonPath('name', 'Synthetic Renamed');
+        $this->requestFrom('other', 'GET', '/api/portal/account')->assertOk()->assertJsonPath('name', 'Synthetic Employee');
+        $preferences = '/api/portal/account/preferences';
+        $this->requestFrom('member', 'GET', $preferences)->assertOk()->assertExactJson(['theme' => 'auto', 'language_code' => 'id']);
+        $this->requestFrom('member', 'PUT', $preferences, ['theme' => 'dark'])->assertOk();
+        $this->requestFrom('member-second', 'GET', $preferences)->assertOk()->assertExactJson(['theme' => 'dark', 'language_code' => 'id']);
+        $this->requestFrom('member-second', 'PUT', $preferences, ['theme' => 'invalid'])->assertUnprocessable();
+        $this->requestFrom('other', 'GET', $preferences)->assertOk()->assertJsonPath('theme', 'auto');
+        $this->assertDatabaseCount('user_preferences', 1);
+
+        $devices = '/api/portal/account/devices';
+        $current = $this->requestFrom('member', 'GET', $devices)->assertOk()->assertJsonCount(2, 'devices')->json('current_device_id');
+        $second = $this->requestFrom('member-second', 'GET', $devices)->assertOk()->json('current_device_id');
+        $this->requestFrom('member', 'DELETE', "$devices/$current")->assertConflict();
+        $this->requestFrom('member', 'DELETE', "$devices/$foreign")->assertNotFound();
+        $this->requestFrom('member', 'DELETE', "$devices/$second")->assertNoContent();
+        $this->requestFrom('member-second', 'PUT', $preferences, ['theme' => 'light'])->assertUnauthorized();
+        $this->requestFrom('member', 'GET', '/api/portal/account/history')
+            ->assertOk()->assertJsonFragment(['reason_code' => 'portal_device_revoked']);
+        $this->requestFrom('member', 'POST', '/api/portal/account/logout-all', ['confirm' => false])->assertUnprocessable();
+        $this->requestFrom('member', 'POST', '/api/portal/account/logout-all', ['confirm' => true])->assertNoContent();
+        $this->requestFrom('member', 'GET', $preferences)->assertUnauthorized();
+        $this->requestFrom('other', 'GET', $preferences)->assertOk();
+    }
+
     private function setUpPortal(): void
     {
         $this->app->instance('env', 'local');
