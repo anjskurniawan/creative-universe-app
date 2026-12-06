@@ -50,6 +50,18 @@ final class PortalMessageController
             ->join('conversation_members as mine', 'mine.conversation_id', '=', 'conversations.id')->where('mine.user_id', $actor)
             ->join('conversation_members as other', 'other.conversation_id', '=', 'conversations.id')->where('other.user_id', '<>', $actor)
             ->join('users', 'users.id', '=', 'other.user_id')
+            ->where(function (Builder $query): void {
+                $query->where('conversations.type', 'direct')
+                    ->orWhere(fn (Builder $query) => $query->where('conversations.type', 'support')->whereExists(
+                        DB::table('support_tickets')->whereColumn('support_tickets.conversation_id', 'conversations.id')
+                            ->where(fn (Builder $query) => $query->whereColumn('other.user_id', 'support_tickets.reporter_user_id')->orWhereColumn('other.user_id', 'support_tickets.assignee_user_id'))
+                    ))
+                    ->orWhere(fn (Builder $query) => $query->where('conversations.type', 'design')->whereExists(
+                        DB::table('design_requests as assignments')->join('design_request_drafts as owners', 'owners.id', '=', 'assignments.draft_id')
+                            ->whereColumn('assignments.conversation_id', 'conversations.id')
+                            ->where(fn (Builder $query) => $query->whereColumn('other.user_id', 'owners.user_id')->orWhereColumn('other.user_id', 'assignments.designer_id'))
+                    ));
+            })
             ->when($input['archived'] ?? false, fn (Builder $query) => $query->whereNotNull('mine.archived_at'), fn (Builder $query) => $query->whereNull('mine.archived_at'))
             ->when(isset($input['q']), fn (Builder $query) => $query->whereLike('users.name', '%'.$input['q'].'%'))
             ->orderByDesc('conversations.last_activity_at')->orderByDesc('conversations.id')

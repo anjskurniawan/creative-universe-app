@@ -99,6 +99,7 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('admin', 'POST', "$root/$id/assignment", $assignment)->assertOk()->assertJsonPath('conversation_id', $conversation);
         $this->requestFrom('admin', 'POST', "$root/$id/assignment", $assignment)->assertOk();
         $this->requestFrom('admin', 'GET', "/api/portal/messages/conversations/$conversation/messages")->assertNotFound();
+        $this->requestFrom('support', 'GET', '/api/portal/messages/conversations')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $conversation);
         $this->requestFrom('support', 'POST', "/api/portal/messages/conversations/$conversation/messages", ['client_send_id' => (string) Str::uuid(), 'body' => 'Reopened'])->assertCreated();
         $upload = ['client_send_id' => (string) Str::uuid(), 'attachment' => UploadedFile::fake()->createWithContent('evidence.txt', 'Chat evidence')];
         $message = $this->requestFrom('support', 'POST', "/api/portal/messages/conversations/$conversation/messages", $upload)->assertCreated()->json('id');
