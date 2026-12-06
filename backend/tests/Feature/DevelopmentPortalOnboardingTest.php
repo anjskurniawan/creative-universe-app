@@ -563,6 +563,49 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseCount('fixture_design_requests', 0);
     }
 
+    public function test_design_return_releases_simulated_capacity_and_acc_checks_the_brief_version(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-04 08:00:00 Asia/Jakarta'));
+        $this->setUpPortal();
+        $designer = $this->submitCreative('designer', 'employee-two');
+        $this->login('owner', 'employee-one');
+        $this->requestFrom('owner', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $designer, 'creative_designer')->assertOk();
+        config(['app.development_design_calendar' => [
+            'holidays' => [], 'categories' => ['demo' => ['quadrant' => 2, 'minutes' => 300, 'revisions' => 1, 'designers' => [$designer]]],
+        ]]);
+        $root = '/api/portal/odcs/design';
+        $payload = [
+            'key' => (string) Str::uuid(), 'designer_id' => $designer, 'category_code' => 'demo',
+            'title' => 'Initial title', 'brief' => 'Initial brief', 'mode' => 'auto', 'reference_links' => ['https://example.test/design'],
+        ];
+        $draft = $this->requestFrom('owner', 'POST', "$root/drafts", $payload)->assertCreated()->json('id');
+        $id = $this->requestFrom('owner', 'POST', "$root/drafts/$draft/submit", ['revision' => 1])->assertCreated()->json('id');
+        $next = $this->requestFrom('owner', 'POST', "$root/drafts", array_replace($payload, ['key' => (string) Str::uuid()]))->assertCreated()->json('id');
+        $this->requestFrom('owner', 'GET', "$root/drafts/$next/estimate")->assertOk()->assertJsonPath('earliest_date', '2026-12-05');
+        $return = ['brief_version' => 1, 'reason' => 'Clarify the deliverable'];
+        $this->requestFrom('owner', 'POST', "$root/requests/$id/return", $return)->assertForbidden();
+        $this->requestFrom('designer', 'POST', "$root/requests/$id/return", $return)->assertOk()->assertJsonPath('status', 'returned');
+        $this->requestFrom('designer', 'POST', "$root/requests/$id/return", $return)->assertOk();
+        $this->requestFrom('owner', 'GET', "$root/drafts/$next/estimate")->assertOk()->assertJsonPath('earliest_date', '2026-12-04');
+        $this->assertDatabaseCount('design_request_allocations', 0);
+        $this->assertDatabaseCount('conversations', 0);
+
+        $changes = ['brief_version' => 1, 'title' => 'Updated title', 'brief' => 'Updated brief'];
+        $this->requestFrom('owner', 'POST', "$root/requests/$id/resubmit", $changes)->assertOk()->assertJsonPath('brief_version', 2)
+            ->assertJsonPath('reference_links.0', 'https://example.test/design');
+        $this->requestFrom('owner', 'POST', "$root/requests/$id/resubmit", $changes)->assertOk()->assertJsonPath('brief_version', 2);
+        $this->requestFrom('designer', 'POST', "$root/requests/$id/acc", ['brief_version' => 1])->assertConflict();
+        $this->requestFrom('designer', 'POST', "$root/requests/$id/acc", ['brief_version' => 2])->assertOk()->assertJsonPath('status', 'queued');
+        $this->requestFrom('admin', 'GET', "$root/requests/$id/briefs")->assertNotFound();
+        $this->requestFrom('designer', 'GET', "$root/requests/$id/briefs")->assertOk()->assertJsonPath('data.0.brief', 'Updated brief')
+            ->assertJsonPath('data.1.brief', 'Initial brief');
+        $this->requestFrom('owner', 'GET', "$root/requests/$id/history")->assertOk()->assertJsonPath('total', 4)
+            ->assertJsonPath('data.2.reason', 'Clarify the deliverable');
+        $this->assertDatabaseCount('conversations', 1);
+    }
+
     private function setUpPortal(): void
     {
         $this->app->instance('env', 'local');

@@ -136,6 +136,10 @@ Route::prefix('api/portal/odcs/design')->middleware(RequireDevelopmentAdmin::cla
         Route::post('drafts/{draft}/submit', 'submit')->whereNumber('draft');
         Route::get('requests', 'index')->name('portal.design.requests.index');
         Route::get('requests/{design}', 'show')->whereNumber('design');
+        Route::get('requests/{design}/briefs', 'briefs')->whereNumber('design');
+        Route::get('requests/{design}/history', 'history')->whereNumber('design');
+        Route::post('requests/{design}/return', 'returnBrief')->whereNumber('design');
+        Route::post('requests/{design}/resubmit', 'resubmit')->whereNumber('design');
         Route::patch('requests/{design}/target', 'updateTarget')->whereNumber('design');
         Route::post('requests/{design}/acc', 'accept')->whereNumber('design');
     });

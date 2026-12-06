@@ -28,13 +28,15 @@ final class PortalDesignPlanning
         $booked = DB::table('design_request_allocations as slots')->join('design_requests as requests', 'requests.id', '=', 'slots.design_request_id')
             ->where('requests.designer_id', $designer)->where('slots.work_date', '>=', $start->toDateString())
             ->selectRaw('slots.work_date, sum(slots.minutes) as minutes')->groupBy('slots.work_date')->pluck('minutes', 'work_date')->all();
+        $submitted = $request === null ? null : DB::table('design_requests')->where('id', $request)->value('submitted_at');
         $pendingMinutes = 0;
         $pending = DB::table('design_requests')->where('designer_id', $designer)->where('status', 'pending')
-            ->when($request !== null, fn ($query) => $query->where('id', '!=', $request))->orderBy('id')->get(['id', 'category_code']);
+            ->when($request !== null, fn ($query) => $query->where('id', '!=', $request))->get(['id', 'category_code', 'submitted_at']);
         foreach ($pending as $row) {
             $other = $this->policy($calendar['categories'][$row->category_code] ?? null);
             abort_if($other === null, 409, 'A pending brief is missing its category policy.');
-            if ($other['quadrant'] < $policy['quadrant'] || ($other['quadrant'] === $policy['quadrant'] && ($request === null || $row->id < $request))) {
+            $earlier = $submitted === null || [$row->submitted_at, $row->id] < [$submitted, $request];
+            if ($other['quadrant'] < $policy['quadrant'] || ($other['quadrant'] === $policy['quadrant'] && $earlier)) {
                 $pendingMinutes += $other['minutes'];
             }
         }
