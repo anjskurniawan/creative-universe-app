@@ -284,6 +284,32 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('admin', 'GET', '/api/portal/accounts')->assertOk()->assertJsonPath('total', 3);
     }
 
+    public function test_admin_can_revoke_another_account_sessions_with_reason(): void
+    {
+        $this->setUpPortal();
+        $this->login('member', 'employee-one');
+        $this->requestFrom('member', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $this->login('member-second', 'employee-one');
+        $member = DB::table('auth_identities')->where('username', 'employee-one')->value('user_id');
+        $manager = $this->submitCreative('manager', 'employee-two');
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $endpoint = "/api/portal/accounts/$member/revoke-sessions";
+        $input = ['reason' => 'Synthetic security review'];
+        $this->requestFrom('manager', 'POST', $endpoint, $input)->assertForbidden();
+        $this->requestFrom('admin', 'POST', $endpoint, [])->assertUnprocessable();
+        $this->requestFrom('admin', 'POST', $endpoint, $input)->assertNoContent();
+        $this->requestFrom('admin', 'POST', $endpoint, $input)->assertNoContent();
+        $this->requestFrom('member', 'GET', '/api/portal/home')->assertUnauthorized();
+        $this->requestFrom('member-second', 'GET', '/api/portal/home')->assertUnauthorized();
+        $this->requestFrom('manager', 'GET', '/api/portal/home')->assertOk();
+        $event = DB::table('account_admin_events')->where('user_id', $member)->where('action', 'sessions_revoked')->sole();
+        $this->assertSame($input['reason'], $event->reason);
+        $this->assertSame(2, json_decode($event->changes, true)['devices_revoked']);
+        $this->login('member-new', 'employee-one');
+        $this->requestFrom('member-new', 'GET', '/api/portal/home')->assertOk();
+    }
+
     public function test_admin_can_correct_non_creative_member_name_with_audited_reason(): void
     {
         $this->setUpPortal();

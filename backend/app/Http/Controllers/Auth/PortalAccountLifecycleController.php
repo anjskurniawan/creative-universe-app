@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Models\User;
 use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
 use App\Services\PortalDeviceSessions;
@@ -288,6 +289,26 @@ final class PortalAccountLifecycleController
             $this->access->auditAdministration($account, $actor, 'member_name_corrected', [
                 'name' => ['before' => $previous, 'after' => $data['name']],
             ], $data['reason']);
+        });
+
+        return response()->noContent();
+    }
+
+    public function revokeSessions(Request $request, int $account): Response
+    {
+        $this->sessions->transaction($request, function (array $current) use ($request, $account): void {
+            abort_unless($current['role'] === 'admin' && $current['provider'] === 'local', 403);
+            [$actor] = $this->managedAccount($current, $account);
+            $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
+            $devices = $this->devices->revoke($account);
+            $tokens = DB::table('personal_access_tokens')->where('tokenable_type', (new User)->getMorphClass())
+                ->where('tokenable_id', $account)->delete();
+            DB::table('users')->where('id', $account)->update(['remember_token' => null]);
+            if ($devices > 0 || $tokens > 0) {
+                $this->access->auditAdministration($account, $actor, 'sessions_revoked', [
+                    'devices_revoked' => $devices, 'tokens_revoked' => $tokens,
+                ], $data['reason']);
+            }
         });
 
         return response()->noContent();
