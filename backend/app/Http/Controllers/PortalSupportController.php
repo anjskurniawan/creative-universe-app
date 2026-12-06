@@ -64,8 +64,13 @@ final class PortalSupportController
         $current = $this->sessions->current($request);
         abort_unless($current['state'] === 'completed', 403);
         $actor = $current['user']->id;
+        $input = $request->validate(['status' => ['sometimes', 'required', Rule::in(['open', 'processing', 'waiting', 'resolved'])],
+            'q' => ['sometimes', 'required', 'string', 'max:200']]);
 
         return response()->json(DB::table('support_tickets')->where('reporter_user_id', $actor)
+            ->when(isset($input['status']), fn ($query) => $query->where('status', $input['status']))
+            ->when(isset($input['q']), fn ($query) => $query->where(fn ($query) => $query->whereLike('summary', '%'.$input['q'].'%')
+                ->orWhere('id', ctype_digit($input['q']) ? (int) $input['q'] : -1)))
             ->latest('id')->simplePaginate(25, ['id', 'module', 'summary', 'status', 'assignee_user_id']));
     }
 
@@ -76,9 +81,11 @@ final class PortalSupportController
         $input = $request->validate([
             'status' => ['sometimes', 'required', Rule::in(['open', 'processing', 'waiting', 'resolved'])],
             'q' => ['sometimes', 'required', 'string', 'max:200'],
+            'assigned_to_me' => ['sometimes', 'boolean'],
         ]);
 
         return response()->json(DB::table('support_tickets')
+            ->when($request->boolean('assigned_to_me'), fn ($query) => $query->where('assignee_user_id', $current['user']->id))
             ->when(isset($input['status']), fn ($query) => $query->where('status', $input['status']))
             ->when(isset($input['q']), fn ($query) => $query->where(fn ($query) => $query
                 ->whereLike('summary', '%'.$input['q'].'%')->orWhere('id', ctype_digit($input['q']) ? (int) $input['q'] : -1)))

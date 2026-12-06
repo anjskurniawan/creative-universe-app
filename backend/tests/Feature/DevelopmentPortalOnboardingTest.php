@@ -68,6 +68,9 @@ class DevelopmentPortalOnboardingTest extends TestCase
         DB::unprepared('DROP TRIGGER reject_support_conversation');
         $conversation = $this->requestFrom('admin', 'POST', "$root/$id/claim")->assertCreated()->json('conversation_id');
         $this->requestFrom('admin', 'POST', "$root/$id/claim")->assertOk()->assertJsonPath('conversation_id', $conversation);
+        $this->requestFrom('admin', 'GET', "$root/queue?assigned_to_me=1&status=processing")->assertOk()->assertJsonPath('total', 1);
+        $this->requestFrom('member', 'GET', "$root?status=resolved")->assertOk()->assertJsonCount(0, 'data');
+        $this->requestFrom('member', 'GET', "$root?status=processing&q=$id")->assertOk()->assertJsonPath('data.0.id', $id);
         $this->requestFrom('member', 'POST', "/api/portal/messages/conversations/$conversation/messages", ['client_send_id' => (string) Str::uuid(), 'body' => 'Synthetic reply'])->assertCreated();
         $decision = ['key' => (string) Str::uuid(), 'status' => 'resolved', 'note' => 'Synthetic resolution'];
         $this->requestFrom('admin', 'PATCH', "$root/$id/status", ['key' => (string) Str::uuid(), 'status' => 'waiting', 'note' => 'Please clarify'])->assertOk();
