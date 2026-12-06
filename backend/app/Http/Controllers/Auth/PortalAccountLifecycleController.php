@@ -186,6 +186,29 @@ final class PortalAccountLifecycleController
         return response()->noContent();
     }
 
+    public function correctMemberName(Request $request, int $account): Response
+    {
+        $this->sessions->transaction($request, function (array $current) use ($request, $account): void {
+            abort_unless($current['role'] === 'admin' && $current['provider'] === 'local', 403);
+            [$actor, $target] = $this->managedAccount($current, $account);
+            abort_unless($target->role === 'member' && $target->access_enabled && $this->access->restriction($account) === null, 409);
+            $data = $request->validate([
+                'name' => ['required', 'string', 'max:150'],
+                'reason' => ['required', 'string', 'max:1000'],
+            ]);
+            $previous = DB::table('users')->where('id', $account)->value('name');
+            if ($previous === $data['name']) {
+                return;
+            }
+            DB::table('users')->where('id', $account)->update(['name' => $data['name'], 'updated_at' => now()]);
+            $this->access->auditAdministration($account, $actor, 'member_name_corrected', [
+                'name' => ['before' => $previous, 'after' => $data['name']],
+            ], $data['reason']);
+        });
+
+        return response()->noContent();
+    }
+
     private function managedAccount(array $actor, int $account, bool $creativePromotion = false): array
     {
         abort_unless($actor['state'] === 'completed' && in_array($actor['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true), 403);

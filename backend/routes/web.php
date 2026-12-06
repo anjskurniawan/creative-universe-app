@@ -81,6 +81,7 @@ Route::prefix('api/portal/accounts/{account}')->where(['account' => '[0-9]+'])
         Route::post('reactivate', 'reactivate');
         Route::post('transfer', 'transfer');
         Route::put('assessment-hrd', 'assessmentHrd');
+        Route::patch('name', 'correctMemberName');
     });
 
 Route::patch('api/portal/account/department', [PortalAccountLifecycleController::class, 'transferOwn'])

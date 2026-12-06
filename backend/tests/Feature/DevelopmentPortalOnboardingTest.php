@@ -246,6 +246,29 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertSame(3, DB::table('account_admin_events')->where('user_id', $member)->where('action', 'department_transferred')->count());
     }
 
+    public function test_admin_can_correct_non_creative_member_name_with_audited_reason(): void
+    {
+        $this->setUpPortal();
+        $this->login('member', 'employee-one');
+        $this->requestFrom('member', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $member = DB::table('auth_identities')->where('username', 'employee-one')->value('user_id');
+        $manager = $this->submitCreative('manager', 'employee-two');
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $endpoint = "/api/portal/accounts/$member/name";
+        $input = ['name' => 'Official New Name', 'reason' => 'Official name correction'];
+        $this->requestFrom('member', 'PATCH', $endpoint, $input)->assertForbidden();
+        $this->requestFrom('manager', 'PATCH', $endpoint, $input)->assertForbidden();
+        $this->requestFrom('admin', 'PATCH', $endpoint, ['name' => $input['name']])->assertUnprocessable();
+        $this->requestFrom('admin', 'PATCH', "/api/portal/accounts/$manager/name", $input)->assertConflict();
+        $this->requestFrom('admin', 'PATCH', $endpoint, $input)->assertNoContent();
+        $this->requestFrom('admin', 'PATCH', $endpoint, $input)->assertNoContent();
+        $this->requestFrom('member', 'GET', '/api/portal/account')->assertOk()->assertJsonPath('name', $input['name']);
+        $event = DB::table('account_admin_events')->where('user_id', $member)->where('action', 'member_name_corrected')->sole();
+        $this->assertSame('Official name correction', $event->reason);
+        $this->assertSame(['name' => ['before' => 'Synthetic Employee', 'after' => $input['name']]], json_decode($event->changes, true));
+    }
+
     public function test_account_settings_follow_the_current_session_and_share_preferences_across_devices(): void
     {
         $this->setUpPortal();
