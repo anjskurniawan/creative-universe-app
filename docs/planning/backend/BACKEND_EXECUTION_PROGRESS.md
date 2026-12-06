@@ -214,3 +214,24 @@
 - Normalisasi nama dan lokasi memakai aturan yang sama pada fixture dan Portal dengan penyimpanan terpisah. Koreksi memeriksa revisi yang dilihat, menyimpan nilai lama dan baru, alasan serta aktor. Katalog vendor operasional memuat Fushion dan Mireco sesuai Guidebook.
 - Referensi PRD RTL-01/03, *Branding dan Timeline Toko*, *retail_stores*, dan *Vendor Retail Store*. Sumber master kode cabang, koneksi ke task KV, izin lihat tambahan, agenda dan tahap Branding, dan laporan performa Retail masih terbuka.
 - PASS Pint enam berkas, tes terarah **6 tes / 131 asersi**, regresi **117 tes / 2.389 asersi**, serta migrasi SQLite development dan MySQL 8.4.13 disposable. Bukti mencakup ambiguitas, identitas yang sama setelah rename, retry dengan dua kunci asal, benturan kode resmi dan histori yang tetap utuh. Commit produksi intake `0d1f498` sudah terverifikasi di `main`.
+
+## Lanjutan · RTL-03 · Izin baca Branding per akun
+
+- **OPERATIONAL VERIFIED** di Portal development untuk grant dan revoke oleh Manajer. Izin dapat dibaca dari sesi akun yang sama segera setelah perubahan. Izin mencakup katalog serta histori cabang. Aksi ubah cabang, akses daftar vendor, maupun hak modul lain tetap mengikuti pemeriksaan masing-masing. Grant yang dihentikan tetap tersimpan sebagai histori dan tindakan Manager tercatat di audit akun.
+- Referensi PRD RTL-03 dan *Branding dan Timeline Toko* bagian akses. PASS Pint empat berkas, tes terarah **6 tes / 148 asersi**, dan regresi **117 tes / 2.406 asersi**. Tes mencakup role yang ditolak, grant dan revoke ganda, akses baca melalui sesi lama dan penolakan hak tulis. Commit Retail katalog `2e4f24f` sudah terverifikasi di `main`.
+
+## Integrasi lanjutan · Bukti runtime dan posisi pekerjaan
+
+- Baseline sesi ini `2ff45faba03127c5911c97fec6386d4d03064ff7` dengan **107 tes / 1.769 asersi**. Suite terakhir PHP 8.5.13 lulus **117 tes / 2.406 asersi**. `composer validate --no-check-publish` dan `composer check-platform-reqs` lulus memakai dependency lock repository. SQLite development mencatat **40 migrasi** dan `PRAGMA foreign_key_check` bersih.
+- MySQL 8.4.13 berhasil memasang **40 migrasi** pada basis data disposable kosong, rollback 11 migrasi sesi ini, lalu memasang kembali 11 migrasi. Harness lokal `scratch/cu-verify-continuation-mysql.php` memverifikasi dua koneksi yang berebut timer Designer, peralihan setelah timer ditutup, serta histori yang tetap ada. MySQL juga menolak ACC Video untuk versi yang tidak ada, pihak ganda, atau dua persetujuan oleh aktor yang sama. Data sintetis harness dibersihkan.
+- Tes HTTP operasional tetap menggunakan SQLite sesuai guard Portal development. Perubahan pada sesi ini tidak memperluas guard ke staging atau produksi. Penerimaan G1–G8, provider Doran dan Pusher resmi, kebijakan file/retensi, restore, serta pengujian operasional staging masih menunggu pemilik keputusan/penerimaan yang terkait.
+
+| Area | Posisi dan pekerjaan tersisa |
+| --- | --- |
+| Portal Foundation dan Main App | Onboarding serta lifecycle, sesi, preferensi, tiket login, chat teks, notifikasi dan retry teruji di development. Lengkapi tiket biasa, dashboard operasional, storage privat, Doran/Pusher resmi dan bukti G1/G2. |
+| Design | Draft sampai ACC, kapasitas, timer, review dan revisi, usulan pengganti, jeda dan pembatalan teruji di development. Berikutnya perubahan target setelah ACC, Urgent Request, reassign, serah terima dan rating, serta tugas eksternal/Big Project. OD-08/10 masih mengatur produksi. |
+| Video dan Foto | Intake dan dua ACC Video teruji di development. Lanjutkan penugasan, tahap produksi, moodboard, agenda bersama, versi keluaran dan serah terima. Delegasi sosial, aturan kuota dan penyimpanan/distribusi riil menunggu OD-08/11. |
+| Creative Space | Direktori dan histori keanggotaan teruji. Jabatan, spesialisasi, foto, availability, rubrik, presensi, penerbitan dan ekspor terhubung ke OD-08/12. |
+| Retail Store | Katalog cabang/vendor dan izin baca teruji. **Pekerjaan independen berikutnya RTL-03** adalah agenda pembukaan, revisi jadwal, empat tahap Branding, dan kalender dengan hitungan toko unik. Lanjutkan lifecycle KV dan pelaporan dengan OD-13 untuk master dan keputusan yang belum tersedia. |
+| Form | Draft dan preview teruji. Lanjutkan penerbitan berversi dan respons setelah cakupan izin/publikasi diputuskan. Akses publik, edit respons, ekspor dan retensi mengikuti OD-08/14. |
+| Integrasi | Regresi SQLite, skema MySQL, dan constraint pilihan teruji. Validasi domain MySQL melalui HTTP, pemulihan data, staging dan penerimaan lintas modul masih terbuka. |

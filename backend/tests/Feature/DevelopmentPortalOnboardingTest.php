@@ -1131,6 +1131,20 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('spv', 'GET', "$firstUrl/history")->assertOk()->assertJsonPath('total', 2)
             ->assertJsonPath('data.0.previous_values.name', 'Example Branch')->assertJsonPath('data.0.new_values.name', 'Example Jakarta')
             ->assertJsonPath('data.0.actor_id', $manager);
+        $owner = DB::table('auth_identities')->where('username', 'employee-three')->value('user_id');
+        $grant = "$root/branding-access/$owner";
+        $this->requestFrom('spv', 'PUT', $grant, ['granted' => true])->assertForbidden();
+        $this->requestFrom('admin', 'PUT', $grant, ['granted' => true])->assertForbidden();
+        $this->requestFrom('manager', 'PUT', $grant, ['granted' => true])->assertNoContent();
+        $this->requestFrom('manager', 'PUT', $grant, ['granted' => true])->assertNoContent();
+        $this->requestFrom('owner', 'GET', $firstUrl)->assertOk()->assertJsonPath('id', $first['id']);
+        $this->requestFrom('owner', 'GET', "$root/vendors")->assertForbidden();
+        $this->requestFrom('owner', 'PATCH', $firstUrl, $changes)->assertForbidden();
+        $this->requestFrom('manager', 'PUT', $grant, ['granted' => false])->assertNoContent();
+        $this->requestFrom('manager', 'PUT', $grant, ['granted' => false])->assertNoContent();
+        $this->requestFrom('owner', 'GET', $firstUrl)->assertForbidden();
+        $this->assertDatabaseCount('account_admin_events', 2);
+        $this->assertSame(0, DB::table('user_permissions')->where('permission', 'retail.branding.view')->whereNull('ended_at')->count());
         $this->assertDatabaseCount('retail_stores', 2);
         $this->assertDatabaseCount('fixture_retail_stores', 0);
     }

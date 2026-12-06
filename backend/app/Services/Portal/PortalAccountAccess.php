@@ -96,7 +96,12 @@ final class PortalAccountAccess
 
     public function activeHrdGrant(int $user): Builder
     {
-        return DB::table('user_permissions')->where(['user_id' => $user, 'permission' => self::HRD_ASSESSMENT])->whereNull('ended_at');
+        return $this->activePermission($user, self::HRD_ASSESSMENT);
+    }
+
+    public function activePermission(int $user, string $permission): Builder
+    {
+        return DB::table('user_permissions')->where(['user_id' => $user, 'permission' => $permission])->whereNull('ended_at');
     }
 
     public function auditAccess(int $user, ?int $actor, string $before, string $after, ?string $reason = null, ?string $effective = null): void

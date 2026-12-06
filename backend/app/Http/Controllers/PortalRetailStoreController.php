@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
 use App\Services\Retail\RetailBranchIdentity;
 use Illuminate\Database\Query\Builder;
@@ -9,12 +10,15 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Response;
 
 final class PortalRetailStoreController
 {
     private const PROFILE = ['id', 'code', 'name', 'location', 'official_branch_code', 'revision'];
 
-    public function __construct(private PortalSession $sessions) {}
+    private const BRANDING_VIEW = 'retail.branding.view';
+
+    public function __construct(private PortalSession $sessions, private PortalAccountAccess $accounts) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -30,9 +34,40 @@ final class PortalRetailStoreController
 
     public function vendors(Request $request): JsonResponse
     {
-        $this->requireReader($request);
+        $this->requireReader($request, allowGrant: false);
 
         return response()->json(['vendors' => DB::table('retail_vendors')->orderBy('name')->get(['id', 'code', 'name'])]);
+    }
+
+    public function access(Request $request, int $account): Response
+    {
+        $this->sessions->transaction($request, function (array $current) use ($request, $account): void {
+            abort_unless($current['state'] === 'completed' && $current['role'] === 'manager', 403);
+            $actor = $current['user']->id;
+            $input = $request->validate(['granted' => ['required', 'boolean']]);
+            $target = DB::table('users')->where('id', $account)->lockForUpdate()->value('id');
+            abort_if($target === null, 404);
+            $grant = (bool) $input['granted'];
+            $active = $this->accounts->activePermission($account, self::BRANDING_VIEW);
+            $existing = (clone $active)->lockForUpdate()->value('id');
+            if ($grant === ($existing !== null)) {
+                return;
+            }
+            if ($grant) {
+                abort_unless($this->accounts->activeAccounts()->where('users.id', $account)->exists(), 409);
+                DB::table('user_permissions')->insert([
+                    'user_id' => $account, 'permission' => self::BRANDING_VIEW,
+                    'granted_by_user_id' => $actor, 'granted_at' => now(),
+                ]);
+            } else {
+                $active->update(['ended_at' => now()]);
+            }
+            $this->accounts->auditAdministration($account, $actor, $grant ? 'permission_granted' : 'permission_revoked', [
+                'permission' => self::BRANDING_VIEW, 'granted' => $grant,
+            ]);
+        });
+
+        return response()->noContent();
     }
 
     public function show(Request $request, int $store): JsonResponse
@@ -133,10 +168,11 @@ final class PortalRetailStoreController
         });
     }
 
-    private function requireReader(Request $request): void
+    private function requireReader(Request $request, bool $allowGrant = true): void
     {
         $current = $this->sessions->current($request);
-        abort_unless($current['state'] === 'completed' && in_array($current['role'], PortalSession::CREATIVE_LEADERS, true), 403);
+        abort_unless($current['state'] === 'completed' && (in_array($current['role'], PortalSession::CREATIVE_LEADERS, true)
+            || ($allowGrant && $this->accounts->activePermission($current['user']->id, self::BRANDING_VIEW)->exists())), 403);
     }
 
     private function manager(array $current): int

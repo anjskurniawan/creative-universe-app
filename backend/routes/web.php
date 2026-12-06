@@ -217,6 +217,7 @@ Route::prefix('api/portal/odcs/production/requests')->middleware(RequireDevelopm
 
 Route::prefix('api/portal/retail')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
     ->controller(PortalRetailStoreController::class)->group(function () {
+        Route::put('branding-access/{account}', 'access')->whereNumber('account');
         Route::get('vendors', 'vendors');
         Route::get('stores', 'index');
         Route::post('stores', 'store');
