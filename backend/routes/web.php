@@ -144,6 +144,9 @@ Route::prefix('api/portal/support/tickets')->middleware(RequireDevelopmentAdmin:
         Route::post('{ticket}/handoff-request', 'requestHandoff')->whereNumber('ticket');
     });
 
+Route::get('api/portal/support/guides', [PortalSupportController::class, 'guides'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal');
+
 Route::prefix('api/portal/notifications')->name('portal.notifications.')
     ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
     ->controller(PortalNotificationController::class)->group(function () {

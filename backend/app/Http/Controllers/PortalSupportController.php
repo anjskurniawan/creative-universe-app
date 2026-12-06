@@ -18,6 +18,21 @@ final class PortalSupportController
 {
     public function __construct(private PortalSession $sessions, private PortalNotificationStore $notifications) {}
 
+    public function guides(Request $request): JsonResponse
+    {
+        abort_unless($this->sessions->current($request)['state'] === 'completed', 403);
+        $input = $request->validate(['q' => ['sometimes', 'required', 'string', 'max:100']]);
+        $guides = [
+            ['topic' => 'login', 'text' => 'Laporkan kendala login dari layar Login tanpa menyertakan kata sandi. Petugas menghubungi melalui email atau WhatsApp yang diisi.'],
+            ['topic' => 'portal', 'text' => 'Pilih fitur terdampak, tulis ringkasan dan deskripsi kendala. Langkah kejadian dan satu bukti privat maksimal 20 MiB dapat ditambahkan.'],
+            ['topic' => 'tiket', 'text' => 'Buka Tiket Saya untuk memantau status. Setelah petugas mengambil tiket, balas melalui percakapan privat di Messages. Tiket selesai menjadi baca-saja.'],
+        ];
+        $query = mb_strtolower($input['q'] ?? '');
+
+        return response()->json(['guides' => array_values(array_filter($guides,
+            fn (array $guide) => str_contains(mb_strtolower($guide['topic'].' '.$guide['text']), $query)))]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         return $this->sessions->transaction($request, function (array $current) use ($request): JsonResponse {

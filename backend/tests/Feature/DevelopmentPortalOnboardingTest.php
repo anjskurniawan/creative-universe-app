@@ -44,8 +44,10 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $root = '/api/portal/support/tickets';
         $input = ['key' => (string) Str::uuid(), 'module' => 'portal', 'summary' => 'Synthetic issue', 'description' => 'Synthetic details'];
         $this->requestFrom('member', 'POST', $root, $input)->assertForbidden();
+        $this->requestFrom('member', 'GET', '/api/portal/support/guides')->assertForbidden();
         $this->requestFrom('member', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
         $id = $this->requestFrom('member', 'POST', $root, $input)->assertCreated()->json('id');
+        $this->requestFrom('member', 'GET', '/api/portal/support/guides?q=WhatsApp')->assertOk()->assertJsonPath('guides.0.topic', 'login')->assertJsonCount(1, 'guides');
         $this->requestFrom('member', 'POST', $root, $input)->assertOk()->assertJsonPath('id', $id);
         $this->requestFrom('member', 'POST', $root, ['summary' => 'Changed'] + $input)->assertConflict();
         $this->login('admin', 'sample-admin');
