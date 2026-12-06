@@ -67,8 +67,7 @@ final class PortalAccountController
     {
         $profile = $this->sessions->transaction($request, function (array $current) use ($request): array {
             $this->fullAccess($current);
-            abort_unless($current['provider'] === 'doran', 403);
-            $rules = $current['role'] === 'member'
+            $rules = in_array($current['role'], ['member', 'admin'], true)
                 ? ['name' => ['required', 'string', 'max:150']]
                 : ['whatsapp_number' => ['required', 'string', 'regex:/^\+[1-9][0-9]{6,14}$/D']];
             if (array_diff_key($request->all(), $rules) !== []) {
@@ -77,12 +76,12 @@ final class PortalAccountController
             $data = $request->validate($rules);
             $user = $current['user']->id;
             $profile = $this->profileFields($current);
-            if (isset($data['name']) && ! $this->names->matchesFormatting($profile['name'], $data['name'])) {
+            if ($current['role'] === 'member' && isset($data['name']) && ! $this->names->matchesFormatting($profile['name'], $data['name'])) {
                 throw ValidationException::withMessages(['name' => 'The name must match the current profile.']);
             }
             if (array_intersect_key($profile, $data) !== $data) {
                 DB::table('users')->where('id', $user)->update($data + ['updated_at' => now()]);
-                $this->devices->audit('portal_profile_updated', $user, 'doran');
+                $this->devices->audit('portal_profile_updated', $user, $current['provider']);
             }
 
             return array_replace($profile, $data);

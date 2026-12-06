@@ -46,6 +46,8 @@ Admin lokal dapat mereset password Admin development lain dengan alasan dan audi
 
 Direktori Admin lokal development tersedia melalui sesi Portal khusus Admin, dengan pencarian nama/username dan hasil tanpa kredensial. Direktori mendukung pemilihan target pemulihan password. Referensi FND-03 dan Pengelolaan Akun. Pint dan tes direktori akun serta reset Admin lulus **2 tes / 75 asersi** pada PHP 8.5.13. G01 tetap **IN PROGRESS**.
 
+Profil Admin lokal kini dapat diperbarui melalui sesi Portal terpadu sebagaimana kemampuan profil Admin development yang sudah tersedia. Hanya nama yang dapat diubah dan audit memakai sumber lokal; kolom role/kredensial ditolak. Referensi FND-03 dan Pengaturan Akun. Pint dan regresi profil Portal/Creative Space lulus **3 tes / 135 asersi** pada PHP 8.5.13. G01 tetap **IN PROGRESS**.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.

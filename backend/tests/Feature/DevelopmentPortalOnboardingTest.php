@@ -381,6 +381,9 @@ class DevelopmentPortalOnboardingTest extends TestCase
         config(['app.development_password_change' => true]);
         $this->login('admin', 'sample-admin');
         $this->login('admin-second', 'sample-admin');
+        $this->requestFrom('admin', 'PATCH', '/api/portal/account', ['name' => 'Development Operator'])->assertOk()->assertJsonPath('name', 'Development Operator');
+        $this->requestFrom('admin-second', 'GET', '/api/portal/account')->assertOk()->assertJsonPath('name', 'Development Operator');
+        $this->requestFrom('admin', 'PATCH', '/api/portal/account', ['name' => 'Changed', 'role' => 'member'])->assertUnprocessable();
         $this->login('member', 'employee-one');
         $this->requestFrom('member', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
         $endpoint = '/api/portal/account/password';
