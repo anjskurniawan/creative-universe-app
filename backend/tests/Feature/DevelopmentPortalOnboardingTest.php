@@ -861,6 +861,8 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseCount('conversations', 0);
         $this->assertDatabaseHas('design_requests', ['id' => $low, 'status' => 'pending']);
         $this->requestFrom('designer', 'POST', "$root/requests/$high/acc")->assertOk()->assertJsonPath('status', 'queued');
+        $this->requestFrom('designer', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('active_work.0.id', $high)->assertJsonPath('active_work.0.module', 'design');
+        $this->requestFrom('owner', 'GET', '/api/portal/home')->assertOk()->assertJsonCount(0, 'active_work');
         $this->requestFrom('owner', 'PATCH', "$root/requests/$low/target", ['requested_date' => '2026-12-05'])->assertOk();
         $accepted = $this->requestFrom('designer', 'POST', "$root/requests/$low/acc")->assertOk()->assertJsonPath('status', 'queued')->json('conversation_id');
         $this->requestFrom('designer', 'POST', "$root/requests/$low/acc")->assertOk()->assertJsonPath('conversation_id', $accepted);

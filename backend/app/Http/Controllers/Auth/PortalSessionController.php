@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Models\User;
+use App\Services\Design\PortalDesignRequestAccess;
 use App\Services\DevelopmentAdminIdentity;
 use App\Services\Doran\DoranAccounts;
 use App\Services\Doran\DoranLoginPort;
@@ -161,6 +162,16 @@ final class PortalSessionController
         }
         if (isset($home['design_drafts']) || $current['role'] === 'creative_designer') {
             $home['design_requests'] = route('portal.design.requests.index', absolute: false);
+        }
+        $home['active_work'] = [];
+        if (in_array($current['role'], PortalDesignRequestAccess::DESIGNER_ROLES, true)) {
+            $home['active_work'] = app(PortalDesignRequestAccess::class)->visible($current)
+                ->where('requests.designer_id', $current['user']->id)->whereNotNull('requests.accepted_at')
+                ->whereNotIn('requests.status', ['completed', 'cancelled'])
+                ->join('design_request_briefs as briefs', fn ($join) => $join->on('briefs.design_request_id', '=', 'requests.id')->on('briefs.version', '=', 'requests.brief_version'))
+                ->orderBy('requests.id')->limit(25)->get(['requests.id', 'requests.status', 'briefs.title'])
+                ->map(fn (object $task) => ['module' => 'design', 'id' => $task->id, 'title' => $task->title, 'status' => $task->status,
+                    'destination' => route('portal.design.requests.show', ['design' => $task->id], false)]);
         }
 
         return response()->json($home);
