@@ -58,6 +58,8 @@ final class PortalRetailKvController
             $assigned = DB::table('retail_kv_people')->where(['task_id' => $task, 'user_id' => $actor, 'role' => 'designer'])->exists();
             abort_unless($data['kind'] === 'support' ? $manager : $assigned && $current['role'] === 'creative_designer', 403);
             $file = $data['file'];
+            $name = $file->getClientOriginalName();
+            abort_if($name === '' || mb_strlen($name) > 255 || preg_match('/[\x00-\x1f\x7f]/', $name), 422, 'The file name is invalid.');
             $bytes = file_get_contents($file->getRealPath());
             abort_if($bytes === false || $bytes === '', 422);
             $key = ['task_id' => $task, 'upload_key' => strtolower($data['key'])];
@@ -65,7 +67,7 @@ final class PortalRetailKvController
             $existing = DB::table('retail_kv_files')->where($key)->lockForUpdate()->first();
             if ($existing !== null) {
                 abort_unless($existing->uploader_id === $actor && $existing->kind === $data['kind'] && hash_equals($existing->content_hash, $hash)
-                    && $existing->name === $file->getClientOriginalName(), 409);
+                    && $existing->name === $name, 409);
                 $stored = base64_decode($existing->encoded_contents, true);
                 abort_unless($stored !== false && hash_equals($existing->content_hash, hash('sha256', $stored)), 409, 'The stored file failed its integrity check.');
 
@@ -78,7 +80,7 @@ final class PortalRetailKvController
             $version = 1 + (int) $last;
             $id = DB::table('retail_kv_files')->insertGetId($key + [
                 'uploader_id' => $actor, 'kind' => $data['kind'], 'version' => $version,
-                'name' => $file->getClientOriginalName(), 'mime_type' => $file->getMimeType() ?: 'application/octet-stream',
+                'name' => $name, 'mime_type' => $file->getMimeType() ?: 'application/octet-stream',
                 'encoded_contents' => base64_encode($bytes), 'content_hash' => $hash, 'created_at' => now(),
             ]);
             $this->event($task, $actor, 'file_uploaded', ['file_id' => $id, 'kind' => $data['kind'], 'version' => $version]);

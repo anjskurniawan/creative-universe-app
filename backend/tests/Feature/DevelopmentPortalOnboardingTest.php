@@ -1246,6 +1246,9 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('cc', 'GET', "/api/portal/retail/stores/$store/tasks")->assertOk()->assertJsonPath('total', 0);
         $this->requestFrom('designer', 'GET', "$root/$task")->assertOk()->assertJsonPath('history.1.type', 'people_changed');
         $upload = ['key' => (string) Str::uuid(), 'kind' => 'draft', 'file' => UploadedFile::fake()->createWithContent('draft.txt', 'draft content')];
+        $this->requestFrom('designer', 'POST', "$root/$task/files", [
+            'key' => (string) Str::uuid(), 'kind' => 'draft', 'file' => UploadedFile::fake()->createWithContent(str_repeat('a', 256), 'content'),
+        ])->assertUnprocessable();
         $file = $this->requestFrom('designer', 'POST', "$root/$task/files", $upload)->assertCreated()->json('id');
         $this->requestFrom('cc', 'GET', "$root/$task/files/$file")->assertNotFound();
         $this->requestFrom('manager', 'PATCH', "$root/$task/people", ['cc' => [$cc]])->assertOk();
