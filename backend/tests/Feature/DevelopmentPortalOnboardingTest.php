@@ -103,6 +103,9 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('support', 'POST', "/api/portal/messages/conversations/$conversation/messages", ['client_send_id' => (string) Str::uuid(), 'body' => 'Reopened'])->assertCreated();
         $upload = ['client_send_id' => (string) Str::uuid(), 'attachment' => UploadedFile::fake()->createWithContent('evidence.txt', 'Chat evidence')];
         $message = $this->requestFrom('support', 'POST', "/api/portal/messages/conversations/$conversation/messages", $upload)->assertCreated()->json('id');
+        $recipient = DB::table('notifications')->join('notification_recipients', 'notification_recipients.notification_id', '=', 'notifications.id')
+            ->where('event_key', "support-message:$message")->value('user_id');
+        $this->assertSame(DB::table('auth_identities')->where('username', 'employee-one')->value('user_id'), $recipient);
         $this->assertSame('Chat evidence', $this->requestFrom('member', 'GET', "/api/portal/messages/conversations/$conversation/messages/$message/attachment")->assertOk()->getContent());
         $this->requestFrom('admin', 'GET', "/api/portal/messages/conversations/$conversation/messages/$message/attachment")->assertNotFound();
         $this->requestFrom('member', 'GET', "/api/portal/messages/conversations/$conversation/media")->assertOk()
