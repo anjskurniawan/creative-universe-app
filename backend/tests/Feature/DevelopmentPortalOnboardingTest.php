@@ -369,6 +369,13 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('member', 'GET', '/api/portal/local-admins')->assertForbidden();
         $input = ['new_password' => 'replacement-synthetic-password', 'reason' => 'Synthetic recovery'];
         $this->requestFrom('second', 'POST', "/api/portal/accounts/$id/reset-admin-password", $input)->assertForbidden();
+        $oldHash = DB::table('auth_identities')->where('user_id', $id)->value('password_hash');
+        DB::unprepared("CREATE TRIGGER reject_admin_reset BEFORE INSERT ON account_admin_events WHEN NEW.action = 'local_password_reset' BEGIN SELECT RAISE(ABORT, 'synthetic audit failure'); END");
+        $this->requestFrom('admin', 'POST', "/api/portal/accounts/$id/reset-admin-password", $input)->assertInternalServerError();
+        $this->assertSame($oldHash, DB::table('auth_identities')->where('user_id', $id)->value('password_hash'));
+        $this->requestFrom('second', 'GET', '/api/portal/home')->assertOk();
+        $this->assertDatabaseMissing('auth_audit_events', ['user_id' => $id, 'reason_code' => 'dev_password_reset']);
+        DB::unprepared('DROP TRIGGER reject_admin_reset');
         $this->requestFrom('admin', 'POST', "/api/portal/accounts/$id/reset-admin-password", $input)->assertNoContent();
         $this->requestFrom('second', 'GET', '/api/portal/home')->assertUnauthorized();
         $this->requestFrom('new', 'POST', '/api/portal/login', ['username' => 'second-admin', 'password' => $input['new_password']])->assertOk();
