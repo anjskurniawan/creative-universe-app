@@ -25,6 +25,7 @@ use App\Http\Controllers\PortalDesignPauseController;
 use App\Http\Controllers\PortalDesignReplacementController;
 use App\Http\Controllers\PortalDesignRequestController;
 use App\Http\Controllers\PortalDesignWorkController;
+use App\Http\Controllers\PortalFormDraftController;
 use App\Http\Controllers\PortalLoginSupportController;
 use App\Http\Controllers\PortalMessageController;
 use App\Http\Controllers\PortalNotificationController;
@@ -190,6 +191,15 @@ Route::prefix('api/portal/creative-space')->middleware(RequireDevelopmentAdmin::
         Route::get('showcase/{member}', 'showcase')->whereNumber('member');
         Route::patch('showcase/{member}/name', 'rename')->whereNumber('member');
         Route::get('membership-history/{member}', 'history')->whereNumber('member');
+    });
+
+Route::prefix('api/portal/forms/drafts')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalFormDraftController::class)->group(function () {
+        Route::get('', 'index');
+        Route::post('', 'store');
+        Route::get('{form}', 'show')->whereNumber('form');
+        Route::put('{form}', 'update')->whereNumber('form');
+        Route::post('{form}/preview', 'preview')->whereNumber('form');
     });
 
 // Fixture routes retain their separate testing-only gate.

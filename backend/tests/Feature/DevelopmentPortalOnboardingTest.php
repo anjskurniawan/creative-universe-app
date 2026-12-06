@@ -969,6 +969,66 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('spv', 'PATCH', "$root/showcase/$designer/name", ['name' => 'Unauthorized edit'])->assertForbidden();
     }
 
+    public function test_form_drafts_are_private_versioned_and_preview_only_valid_paths(): void
+    {
+        $this->setUpDesignReviewTeam();
+        $root = '/api/portal/forms/drafts';
+        $options = [['key' => 'yes', 'label' => 'Yes'], ['key' => 'no', 'label' => 'No']];
+        $question = fn (string $key, string $type, array $extras = []): array => [
+            'key' => $key, 'label' => ucfirst($key), 'type' => $type, 'required' => true,
+        ] + $extras;
+        $definition = [
+            'title' => 'Synthetic workshop', 'description' => 'Choose the relevant sessions', 'confirmation' => 'Saved',
+            'sections' => [
+                ['key' => 'start', 'questions' => [$question('attend', 'single_choice', ['options' => $options])],
+                    'branch' => ['question' => 'attend', 'option' => 'no', 'target' => 'confirm']],
+                ['key' => 'schedule', 'questions' => [
+                    $question('sessions', 'multiple_choice', ['options' => [['key' => 'first', 'label' => 'First'], ['key' => 'second', 'label' => 'Second']]]),
+                    $question('date', 'date'),
+                    $question('intro', 'short_text', ['max_length' => 10]),
+                    $question('notes', 'paragraph'),
+                ]],
+                ['key' => 'confirm', 'questions' => [$question('done', 'dropdown', ['options' => $options])]],
+            ],
+        ];
+        $payload = ['key' => (string) Str::uuid(), 'definition' => $definition];
+        $this->requestFrom('owner', 'POST', $root, $payload)->assertForbidden();
+        $this->requestFrom('designer', 'POST', $root, $payload)->assertForbidden();
+        $draft = $this->requestFrom('spv', 'POST', $root, $payload)->assertCreated()->assertJsonPath('revision', 1)
+            ->assertJsonPath('definition.allow_response_edit', false)->assertJsonPath('definition.mode', 'login')->json('id');
+        $this->requestFrom('spv', 'POST', $root, ['definition' => array_reverse($definition, preserve_keys: true)] + $payload)->assertOk()
+            ->assertJsonPath('id', $draft);
+        $this->requestFrom('admin', 'GET', "$root/$draft")->assertNotFound();
+        $this->requestFrom('spv', 'GET', $root)->assertOk()->assertJsonPath('data.0.id', $draft);
+        $this->assertDatabaseCount('portal_form_drafts', 1);
+        $this->assertDatabaseCount('fixture_forms', 0);
+
+        $preview = "$root/$draft/preview";
+        $skipped = ['attend' => 'no', 'done' => 'yes'];
+        $this->requestFrom('spv', 'POST', $preview, ['revision' => 1, 'answers' => $skipped])->assertOk()->assertJsonPath('visible', ['attend', 'done']);
+        $this->requestFrom('spv', 'POST', $preview, ['revision' => 1, 'answers' => $skipped + ['intro' => 'Hidden']])->assertUnprocessable();
+        $this->requestFrom('spv', 'POST', $preview, ['revision' => 1, 'answers' => ['attend' => 'yes', 'done' => 'yes']])->assertUnprocessable();
+        $answers = ['attend' => 'yes', 'sessions' => ['first', 'second'], 'date' => '2028-02-29', 'intro' => 'Synthetic', 'notes' => 'Sample paragraph', 'done' => 'yes'];
+        $this->requestFrom('spv', 'POST', $preview, ['revision' => 1, 'answers' => $answers])->assertOk()
+            ->assertJsonPath('visible', ['attend', 'sessions', 'date', 'intro', 'notes', 'done']);
+        $this->requestFrom('spv', 'POST', $preview, ['revision' => 1, 'answers' => ['date' => '2027-02-29'] + $answers])->assertUnprocessable();
+        $this->requestFrom('spv', 'POST', $preview, ['revision' => 1, 'answers' => ['sessions' => ['first', 'first']] + $answers])->assertUnprocessable();
+
+        $invalid = $definition;
+        $invalid['sections'][0]['branch']['target'] = 'start';
+        $this->requestFrom('spv', 'PUT', "$root/$draft", ['revision' => 1, 'definition' => $invalid])->assertUnprocessable();
+        $changes = ['mode' => 'public', 'title' => 'Updated workshop'] + $definition;
+        $changes['sections'][0]['questions'][0]['options'][1]['label'] = 'Cannot attend';
+        $this->requestFrom('spv', 'PUT', "$root/$draft", ['revision' => 1, 'definition' => $changes])->assertOk()->assertJsonPath('revision', 2);
+        $this->requestFrom('spv', 'PUT', "$root/$draft", ['revision' => 1, 'definition' => $changes])->assertOk()->assertJsonPath('revision', 2);
+        $this->requestFrom('spv', 'PUT', "$root/$draft", ['revision' => 1, 'definition' => $definition])->assertConflict();
+        $this->requestFrom('spv', 'POST', $preview, ['revision' => 1, 'answers' => $skipped])->assertConflict();
+        $this->requestFrom('spv', 'POST', $preview, ['revision' => 2, 'answers' => $skipped])->assertOk()->assertJsonPath('visible', ['attend', 'done']);
+        $this->requestFrom('owner', 'GET', "$root/$draft")->assertForbidden();
+        $this->assertDatabaseHas('portal_form_drafts', ['id' => $draft, 'revision' => 2]);
+        $this->assertDatabaseCount('fixture_form_responses', 0);
+    }
+
     private function setUpDesignReviewTeam(): int
     {
         $this->setUpPortal();

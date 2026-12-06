@@ -191,3 +191,11 @@
 - Referensi PRD CSP-01, *Direktori dan Showcase Creative*, *Profil Anggota Divisi Creative*, dan *Report Bulanan Creative*. Jabatan, spesialisasi, foto privat, availability, serta publikasi dan akses luar Creative tetap menunggu OD-08/12. Profil development mengembalikan nilai kosong saat sumber tersebut belum tersedia.
 - PASS Pint tiga berkas, tes Creative Space operasional dan fixture **4 tes / 94 asersi**, serta regresi **114 tes / 2.236 asersi**. Commit pembatalan Design `0c63346` sudah terverifikasi di `main`.
 - Berikutnya FRM-01. Kerjakan draft privat dan preview tanpa respons secara independen dari izin penerbitan dan akses publik OD-14.
+
+## Lanjutan · FRM-01 · Draft privat dan preview Form
+
+- **OPERATIONAL VERIFIED** di Portal development untuk draft privat milik Admin, Manajer atau SPV yang membuatnya. Pengajuan ulang dengan UUID dan definisi yang sama membaca draft tersimpan. Penyimpanan ulang memakai nomor revisi agar editor tidak menimpa perubahan dari tab lain. Mode login menjadi nilai awal dan opsi edit respons dimulai nonaktif. Mode publik dapat dipilih dalam definisi draft.
+- Definisi mendukung teks pendek, paragraf, pilihan tunggal, pilihan ganda, dropdown dan tanggal. Kunci bagian, pertanyaan dan pilihan tetap terpisah dari label. Preview memeriksa tipe, tanggal dan jawaban wajib pada jalur yang terlihat. Cabang menggunakan pilihan pada bagian saat ini menuju bagian setelahnya. Referensi yang dihapus, siklus dan kiriman jawaban tersembunyi ditolak. Preview tidak menyimpan respons.
+- Referensi PRD FRM-01/02, *Pembuatan dan Penerbitan Form*, *Pengalaman Pengisian Form*, dan *Tabel Form*. Penerbitan, tautan publik, respons, izin kolaborasi, edit dan ekspor operasional tetap terbuka pada OD-14. Penyimpanan fixture tetap terisolasi.
+- PASS Pint lima berkas, tes terarah **9 tes / 131 asersi**, regresi **115 tes / 2.281 asersi**, serta migrasi SQLite development dan MySQL 8.4.13 disposable. Commit direktori `747d8e8` sudah terverifikasi di `main`.
+- Berikutnya PRO-01/03. Kerjakan pengajuan Video internal dan Foto yang kontraknya tersedia, lalu ACC brief Video oleh dua pihak pada versi yang sama. Delegasi akun sosial, kuota, dan arsip file tetap menunggu OD-08/11.
