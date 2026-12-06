@@ -75,6 +75,9 @@ Route::prefix('api/portal')->name('portal.')
 Route::get('api/portal/accounts', [PortalAccountLifecycleController::class, 'index'])
     ->middleware(RequireDevelopmentAdmin::class.':app.development_portal');
 
+Route::get('api/portal/local-admins', [PortalAccountController::class, 'localAdmins'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal');
+
 Route::post('api/portal/accounts/{account}/reset-admin-password', [PortalAccountController::class, 'resetAdminPassword'])
     ->whereNumber('account')->middleware([RequireDevelopmentAdmin::class.':app.development_portal',
         RequireDevelopmentAdmin::class.':app.development_password_change', 'throttle:5,1,portal-admin-reset']);

@@ -129,6 +129,22 @@ final class PortalAccountController
         return response()->noContent();
     }
 
+    public function localAdmins(Request $request): JsonResponse
+    {
+        $current = $this->fullAccess($this->sessions->current($request));
+        abort_unless($current['role'] === 'admin' && $current['provider'] === 'local', 403);
+        $input = $request->validate(['q' => ['sometimes', 'required', 'string', 'max:150']]);
+        $admins = DB::table('users')->join('auth_identities', 'auth_identities.user_id', '=', 'users.id')
+            ->join('user_roles', 'user_roles.user_id', '=', 'users.id')
+            ->where('user_roles.role', 'admin')->where('auth_identities.provider', 'local')
+            ->where('auth_identities.provider_subject', 'like', 'dev-admin:%')
+            ->when(isset($input['q']), fn ($query) => $query->where(fn ($query) => $query
+                ->whereLike('users.name', '%'.$input['q'].'%')->orWhereLike('auth_identities.username', '%'.$input['q'].'%')))
+            ->orderBy('users.id')->paginate(25, ['users.id', 'users.name', 'auth_identities.username', 'user_roles.access_enabled']);
+
+        return response()->json($admins)->header('Cache-Control', 'private, no-store');
+    }
+
     public function preferences(Request $request): JsonResponse
     {
         $current = $this->fullAccess($this->sessions->current($request));

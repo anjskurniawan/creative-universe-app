@@ -362,6 +362,11 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->login('admin', 'sample-admin');
         $this->login('second', 'second-admin');
         $id = DB::table('auth_identities')->where('username', 'second-admin')->value('user_id');
+        $this->requestFrom('admin', 'GET', '/api/portal/local-admins?q=second-admin')->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $id)->assertJsonMissingPath('data.0.password_hash');
+        $this->login('member', 'employee-one');
+        $this->requestFrom('member', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $this->requestFrom('member', 'GET', '/api/portal/local-admins')->assertForbidden();
         $input = ['new_password' => 'replacement-synthetic-password', 'reason' => 'Synthetic recovery'];
         $this->requestFrom('second', 'POST', "/api/portal/accounts/$id/reset-admin-password", $input)->assertForbidden();
         $this->requestFrom('admin', 'POST', "/api/portal/accounts/$id/reset-admin-password", $input)->assertNoContent();

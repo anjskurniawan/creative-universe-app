@@ -44,6 +44,8 @@ Koreksi format nama berdasarkan acuan kini menerima perubahan kapitalisasi, spas
 
 Admin lokal dapat mereset password Admin development lain dengan alasan dan audit, melalui opt-in perubahan password yang sama. Reset menolak diri sendiri, memeriksa identitas lokal tunggal dan role Admin, lalu mencabut kredensial target secara atomik. Pemulihan Admin terakhir tetap melalui jalur operator yang tersedia. Referensi FND-03 dan Autentikasi dan Sesi. Pint dan tes reset/rotasi Portal serta regresi Admin lulus **16 tes / 190 asersi** pada PHP 8.5.13. G01 tetap **IN PROGRESS**.
 
+Direktori Admin lokal development tersedia melalui sesi Portal khusus Admin, dengan pencarian nama/username dan hasil tanpa kredensial. Direktori mendukung pemilihan target pemulihan password. Referensi FND-03 dan Pengelolaan Akun. Pint dan tes direktori akun serta reset Admin lulus **2 tes / 75 asersi** pada PHP 8.5.13. G01 tetap **IN PROGRESS**.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.
