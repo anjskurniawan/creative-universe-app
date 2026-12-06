@@ -1606,9 +1606,11 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('member', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
         $photo = '/api/portal/account/photo';
         $this->requestFrom('member', 'GET', $photo)->assertNotFound();
+        $this->requestFrom('member', 'GET', '/api/portal/account')->assertOk()->assertJsonPath('photo_url', null);
         $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWZ0AAAAASUVORK5CYII=', true);
         $this->requestFrom('member', 'POST', $photo, ['photo' => UploadedFile::fake()->createWithContent('portrait.png', $png)])->assertNoContent();
         $original = $this->requestFrom('member', 'GET', $photo)->assertOk()->assertHeader('Content-Type', 'image/png')->getContent();
+        $this->requestFrom('member', 'GET', '/api/portal/account')->assertOk()->assertJsonPath('photo_url', url($photo));
         $this->requestFrom('member', 'POST', $photo, ['photo' => UploadedFile::fake()->createWithContent('invalid.txt', 'not an image')])->assertUnprocessable();
         $this->assertSame($original, $this->requestFrom('member', 'GET', $photo)->assertOk()->getContent());
         $replacement = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7XcAAAAASUVORK5CYII=', true);

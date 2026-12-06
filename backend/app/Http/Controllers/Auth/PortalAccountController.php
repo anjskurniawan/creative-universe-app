@@ -228,6 +228,10 @@ final class PortalAccountController
         abort_if($profile === null, 401);
         $username = DB::table('auth_identities')->where(['user_id' => $id, 'provider' => $current['provider']])->value('username');
 
-        return (array) $profile + ['username' => $username, 'role' => $current['role']];
+        return (array) $profile + [
+            'username' => $username, 'role' => $current['role'],
+            'photo_url' => DB::table('portal_profile_photos')->where('user_id', $id)->exists()
+                ? url('/api/portal/account/photo') : null,
+        ];
     }
 }
