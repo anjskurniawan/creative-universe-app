@@ -136,6 +136,8 @@ final class PortalRetailKvController
                 $kind = $payload['status'] === 'draft_approved' ? 'draft' : 'design';
                 $file = DB::table('retail_kv_files')->where(['task_id' => $task, 'kind' => $kind])->orderByDesc('version')->lockForUpdate()->first();
                 abort_unless($file !== null && $file->id === $payload['file_id'], 409);
+                $bytes = base64_decode($file->encoded_contents, true);
+                abort_unless($bytes !== false && hash_equals($file->content_hash, hash('sha256', $bytes)), 409, 'The reviewed file failed its integrity check.');
                 abort_if($payload['occurred_at'] < $file->created_at || $payload['occurred_at'] > now()->toDateTimeString(), 422);
                 if ($payload['status'] === 'design_approved') {
                     $changes['approved_file_id'] = $file->id;

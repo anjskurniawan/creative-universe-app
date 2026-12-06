@@ -1255,6 +1255,9 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('designer', 'GET', "$root/$task/files/$file")->assertOk()->assertSee('draft content');
         DB::table('retail_kv_files')->where('id', $file)->update(['encoded_contents' => base64_encode('corrupted')]);
         $this->requestFrom('designer', 'GET', "$root/$task/files/$file")->assertStatus(500);
+        $this->requestFrom('manager', 'POST', "$root/$task/status", [
+            'key' => (string) Str::uuid(), 'status' => 'draft_approved', 'file_id' => $file, 'occurred_at' => now()->toDateTimeString(),
+        ])->assertConflict();
         DB::table('retail_kv_files')->where('id', $file)->update(['encoded_contents' => base64_encode('draft content')]);
         $decision = ['key' => (string) Str::uuid(), 'status' => 'draft_approved', 'file_id' => $file, 'occurred_at' => now()->toDateTimeString()];
         $this->requestFrom('designer', 'POST', "$root/$task/status", $decision)->assertForbidden();

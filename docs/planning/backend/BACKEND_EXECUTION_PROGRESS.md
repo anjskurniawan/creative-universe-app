@@ -46,6 +46,8 @@ Tes tambahan membuktikan laporan mengikuti deadline terbaru, perubahan deadline 
 
 Notifikasi perubahan KV juga dikirim ke Manajer dan SPV aktif sesuai cakupan task, sehingga Leader dapat membuka unggahan Designer melalui inbox. Tes terarah Retail lulus **8 tes / 223 asersi**, termasuk pemeriksaan penerima dan tujuan notifikasi. G06 masih IN PROGRESS.
 
+Pencatatan ACC dan pengiriman KV memeriksa integritas versi file yang dirujuk sebelum menyimpan keputusan. Tes terarah Retail lulus **8 tes / 224 asersi**, termasuk penolakan ACC untuk file rusak. G06 tetap IN PROGRESS.
+
 Deferred pasca-M1: full MySQL acceptance, staging/provider resmi, security/performance lanjutan, backup/restore, production readiness. Blocker fungsional yang benar-benar belum teratasi tetap tercatat dan menahan goal terkait.
 
 ## Baseline Codex Cloud
