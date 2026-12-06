@@ -604,6 +604,31 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('owner', 'GET', "$root/requests/$id/history")->assertOk()->assertJsonPath('total', 4)
             ->assertJsonPath('data.2.reason', 'Clarify the deliverable');
         $this->assertDatabaseCount('conversations', 1);
+        $group = DB::table('design_requests')->where('id', $id)->value('conversation_id');
+        $messages = "/api/portal/messages/conversations/$group/messages";
+        $inbox = '/api/portal/notifications';
+        $notice = DB::table('notifications')->where(['type' => 'design_brief_ready', 'target' => (string) $id])->latest('id')->value('id');
+        $this->assertSame(2, DB::table('notifications')->where(['type' => 'design_brief_ready', 'target' => (string) $id])->count());
+        $this->requestFrom('designer', 'POST', "$inbox/$notice/open")->assertOk()->assertJsonPath('destination', "$root/requests/$id");
+        $this->requestFrom('admin', 'POST', "$inbox/$notice/open")->assertNotFound();
+        $payload = ['client_send_id' => (string) Str::uuid(), 'body' => 'Synthetic Design discussion'];
+        $this->requestFrom('admin', 'POST', $messages, $payload)->assertNotFound();
+        $sent = $this->requestFrom('owner', 'POST', $messages, $payload)->assertCreated()->json('id');
+        $this->requestFrom('owner', 'POST', $messages, $payload)->assertOk()->assertJsonPath('id', $sent);
+        $this->requestFrom('designer', 'GET', $messages)->assertOk()->assertJsonPath('data.0.id', $sent);
+        $this->requestFrom('admin', 'GET', $messages)->assertOk()->assertJsonPath('data.0.id', $sent);
+        $this->requestFrom('designer', 'GET', '/api/portal/messages/conversations')->assertOk()->assertJsonFragment(['type' => 'design']);
+        $this->assertDatabaseCount('messages', 1);
+        $this->assertSame(1, DB::table('notifications')->where(['type' => 'design_message', 'target' => (string) $group])->count());
+
+        $this->requestFrom('admin', 'POST', "/api/portal/accounts/$designer/transfer", [
+            'department_code' => 'demo-business', 'reason' => 'Synthetic departure',
+        ])->assertNoContent();
+        $this->requestFrom('designer', 'GET', $messages)->assertNotFound();
+        $this->requestFrom('designer', 'GET', "$root/requests/$id")->assertNotFound();
+        $this->requestFrom('designer', 'POST', "$inbox/$notice/open")->assertNotFound()->assertJsonPath('code', 'target_unavailable');
+        $this->requestFrom('owner', 'GET', $messages)->assertOk()->assertJsonPath('total', 1);
+        $this->requestFrom('owner', 'POST', $messages, array_replace($payload, ['client_send_id' => (string) Str::uuid()]))->assertForbidden();
     }
 
     private function setUpPortal(): void

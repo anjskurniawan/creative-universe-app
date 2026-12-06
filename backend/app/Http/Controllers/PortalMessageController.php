@@ -2,7 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Messages\PortalDirectMessageAccess;
+use App\Services\Design\PortalDesignRequestAccess;
+use App\Services\Messages\PortalMessageAccess;
 use App\Services\Notifications\PortalNotificationStore;
 use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
@@ -13,11 +14,11 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-final class PortalDirectMessageController
+final class PortalMessageController
 {
     public function __construct(
         private PortalSession $sessions,
-        private PortalDirectMessageAccess $access,
+        private PortalMessageAccess $access,
         private PortalAccountAccess $accounts,
         private PortalNotificationStore $notifications,
     ) {}
@@ -38,18 +39,20 @@ final class PortalDirectMessageController
 
     public function index(Request $request): JsonResponse
     {
-        $actor = $this->access->actor($this->sessions->current($request));
+        $current = $this->sessions->current($request);
+        $actor = $this->access->actor($current);
         $input = $request->validate(['archived' => ['sometimes', 'boolean'], 'q' => ['sometimes', 'required', 'string', 'max:150']]);
         $unread = DB::table('messages')->selectRaw('count(*)')->whereColumn('messages.conversation_id', 'conversations.id')
             ->where('messages.sender_id', '<>', $actor)->whereRaw('messages.id > COALESCE(mine.last_read_message_id, 0)');
-        $list = DB::table('conversations')->where('conversations.type', 'direct')
+        $conversations = $this->access->scopeParticipation(DB::table('conversations'), $current);
+        $list = $conversations
             ->join('conversation_members as mine', 'mine.conversation_id', '=', 'conversations.id')->where('mine.user_id', $actor)
             ->join('conversation_members as other', 'other.conversation_id', '=', 'conversations.id')->where('other.user_id', '<>', $actor)
             ->join('users', 'users.id', '=', 'other.user_id')
             ->when($input['archived'] ?? false, fn (Builder $query) => $query->whereNotNull('mine.archived_at'), fn (Builder $query) => $query->whereNull('mine.archived_at'))
             ->when(isset($input['q']), fn (Builder $query) => $query->whereLike('users.name', '%'.$input['q'].'%'))
             ->orderByDesc('conversations.last_activity_at')->orderByDesc('conversations.id')
-            ->select(['conversations.id', 'conversations.last_activity_at', 'users.id as contact_id', 'users.name as contact_name', 'mine.muted_at', 'mine.archived_at'])
+            ->select(['conversations.id', 'conversations.type', 'conversations.last_activity_at', 'users.id as contact_id', 'users.name as contact_name', 'mine.muted_at', 'mine.archived_at'])
             ->selectSub($unread, 'unread_count')->paginate(30);
 
         return response()->json($list);
@@ -81,8 +84,7 @@ final class PortalDirectMessageController
 
     public function messages(Request $request, int $conversation): JsonResponse
     {
-        $actor = $this->access->actor($this->sessions->current($request));
-        abort_if($this->access->member($actor, $conversation) === null, 404);
+        abort_unless($this->access->canRead($this->sessions->current($request), $conversation), 404);
         $after = $request->validate(['after' => ['sometimes', 'required', 'integer', 'min:0']])['after'] ?? null;
         $messages = DB::table('messages')->where('conversation_id', $conversation)
             ->when($after !== null, fn (Builder $query) => $query->where('id', '>', $after)->orderBy('id'), fn (Builder $query) => $query->orderByDesc('id'))
@@ -95,8 +97,8 @@ final class PortalDirectMessageController
     {
         return $this->sessions->transaction($request, function (array $current) use ($request, $conversation): JsonResponse {
             $actor = $this->access->actor($current);
-            abort_if($this->access->member($actor, $conversation) === null, 404);
-            $recipient = DB::table('conversation_members')->where('conversation_id', $conversation)->where('user_id', '<>', $actor)->first(['user_id', 'muted_at']);
+            $member = $this->access->member($current, $conversation);
+            abort_if($member === null, 404);
             $rules = ['client_send_id' => ['required', 'uuid'], 'body' => ['required', 'string', 'max:10000']];
             if (array_diff_key($request->all(), $rules) !== []) {
                 throw ValidationException::withMessages(['message' => 'Send only a text message and its client ID.']);
@@ -109,13 +111,11 @@ final class PortalDirectMessageController
 
                 return response()->json(['id' => $existing->id]);
             }
-            abort_if($recipient === null, 409);
-            $role = $this->accounts->activeAccounts()->where('users.id', $recipient->user_id)->value('user_roles.role');
-            abort_unless($this->access->writable($current['role'], $role), 403);
+            $recipient = $this->recipient($current, $conversation, $member->type);
             $id = DB::table('messages')->insertGetId($key + ['body' => $input['body'], 'created_at' => now()]);
             DB::table('conversations')->where('id', $conversation)->update(['last_activity_at' => now()]);
             DB::table('conversation_members')->where('conversation_id', $conversation)->update(['archived_at' => null]);
-            $this->notifications->directMessage($id, $conversation, $recipient->user_id, $recipient->muted_at === null);
+            $this->notifications->message($id, $conversation, $recipient->user_id, $recipient->muted_at === null, $member->type);
 
             return response()->json(['id' => $id], 201);
         });
@@ -125,7 +125,7 @@ final class PortalDirectMessageController
     {
         $this->sessions->transaction($request, function (array $current) use ($request, $conversation): void {
             $actor = $this->access->actor($current);
-            abort_if($this->access->member($actor, $conversation) === null, 404);
+            abort_if($this->access->member($current, $conversation) === null, 404);
             $message = $request->validate(['message_id' => ['required', 'integer', 'min:1']])['message_id'];
             abort_unless(DB::table('messages')->where(['id' => $message, 'conversation_id' => $conversation])->exists(), 404);
             DB::table('conversation_members')->where(['conversation_id' => $conversation, 'user_id' => $actor])
@@ -140,7 +140,7 @@ final class PortalDirectMessageController
     {
         $this->sessions->transaction($request, function (array $current) use ($request, $conversation): void {
             $actor = $this->access->actor($current);
-            abort_if($this->access->member($actor, $conversation) === null, 404);
+            abort_if($this->access->member($current, $conversation) === null, 404);
             $input = $request->validate(['archived' => ['sometimes', 'required', 'boolean'], 'muted' => ['sometimes', 'required', 'boolean']]);
             if ($input === []) {
                 throw ValidationException::withMessages(['preferences' => 'Choose at least one conversation preference.']);
@@ -153,5 +153,26 @@ final class PortalDirectMessageController
         });
 
         return response()->noContent();
+    }
+
+    private function recipient(array $current, int $conversation, string $type): object
+    {
+        $actor = $current['user']->id;
+        $members = DB::table('conversation_members')->where('conversation_id', $conversation)->where('user_id', '<>', $actor);
+        if ($type === 'design') {
+            $assignment = $this->access->designAssignment($conversation);
+            abort_unless($assignment?->status === 'queued', 403);
+            $members->where('user_id', $actor === $assignment->designer_id ? $assignment->user_id : $assignment->designer_id);
+        }
+        $recipient = $members->first(['user_id', 'muted_at']);
+        abort_if($recipient === null, 409);
+        $role = $this->accounts->activeAccounts()->where('users.id', $recipient->user_id)->value('user_roles.role');
+        if ($type === 'design') {
+            abort_unless($role !== null && ($actor === $assignment->designer_id || in_array($role, PortalDesignRequestAccess::DESIGNER_ROLES, true)), 403);
+        } else {
+            abort_unless($this->access->writable($current['role'], $role), 403);
+        }
+
+        return $recipient;
     }
 }

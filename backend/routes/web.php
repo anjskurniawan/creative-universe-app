@@ -20,8 +20,8 @@ use App\Http\Controllers\FixtureSupportController;
 use App\Http\Controllers\FixtureVideoController;
 use App\Http\Controllers\PortalDesignDraftController;
 use App\Http\Controllers\PortalDesignRequestController;
-use App\Http\Controllers\PortalDirectMessageController;
 use App\Http\Controllers\PortalLoginSupportController;
+use App\Http\Controllers\PortalMessageController;
 use App\Http\Controllers\PortalNotificationController;
 use App\Http\Middleware\RequireDevelopmentAdmin;
 use App\Http\Middleware\RequireLocalPortalFixture;
@@ -111,7 +111,7 @@ Route::prefix('api/portal/notifications')->name('portal.notifications.')
 
 Route::prefix('api/portal/messages')->name('portal.messages.')
     ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
-    ->controller(PortalDirectMessageController::class)->group(function () {
+    ->controller(PortalMessageController::class)->group(function () {
         Route::get('contacts', 'contacts');
         Route::get('conversations', 'index')->name('index');
         Route::post('conversations', 'store');
@@ -135,7 +135,7 @@ Route::prefix('api/portal/odcs/design')->middleware(RequireDevelopmentAdmin::cla
         Route::get('drafts/{draft}/estimate', 'estimate')->whereNumber('draft');
         Route::post('drafts/{draft}/submit', 'submit')->whereNumber('draft');
         Route::get('requests', 'index')->name('portal.design.requests.index');
-        Route::get('requests/{design}', 'show')->whereNumber('design');
+        Route::get('requests/{design}', 'show')->whereNumber('design')->name('portal.design.requests.show');
         Route::get('requests/{design}/briefs', 'briefs')->whereNumber('design');
         Route::get('requests/{design}/history', 'history')->whereNumber('design');
         Route::post('requests/{design}/return', 'returnBrief')->whereNumber('design');

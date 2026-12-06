@@ -19,7 +19,7 @@ final class PortalDesignPlanning
         abort_unless(is_array($unavailable), 503, 'The Designer calendar is not configured.');
         $policy = $this->policy($calendar['categories'][$category] ?? null);
         if ($policy === null || ! in_array($designer, $policy['designers'], true)
-            || ! $this->accounts->activeAccounts()->where('users.id', $designer)->whereIn('user_roles.role', ['creative_designer', 'spv'])->exists()) {
+            || ! $this->accounts->activeAccounts()->where('users.id', $designer)->whereIn('user_roles.role', PortalDesignRequestAccess::DESIGNER_ROLES)->exists()) {
             throw ValidationException::withMessages(['designer_id' => 'The Designer or category is unavailable.']);
         }
 

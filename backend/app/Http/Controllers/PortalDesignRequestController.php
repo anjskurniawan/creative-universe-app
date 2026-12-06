@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Services\Design\PortalDesignPlanning;
+use App\Services\Design\PortalDesignRequestAccess;
+use App\Services\Notifications\PortalNotificationStore;
 use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
 use Illuminate\Database\Query\Builder;
@@ -15,16 +17,19 @@ use Illuminate\Validation\ValidationException;
 
 final class PortalDesignRequestController
 {
-    public function __construct(private PortalSession $sessions, private PortalAccountAccess $accounts, private PortalDesignPlanning $planning) {}
+    public function __construct(
+        private PortalSession $sessions,
+        private PortalAccountAccess $accounts,
+        private PortalDesignPlanning $planning,
+        private PortalDesignRequestAccess $access,
+        private PortalNotificationStore $notifications,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
         $current = $this->sessions->current($request);
-        abort_unless($current['state'] === 'completed', 403);
-        $actor = $current['user']->id;
         $status = $request->validate(['status' => ['sometimes', 'required', 'in:pending,returned,queued']])['status'] ?? null;
-        $list = $this->requests()
-            ->where(fn (Builder $query) => $query->where('drafts.user_id', $actor)->orWhere('requests.designer_id', $actor))
+        $list = $this->withBrief($this->access->visible($current))
             ->when($status !== null, fn (Builder $query) => $query->where('requests.status', $status))
             ->orderByDesc('requests.id')->paginate(25, ['requests.id', 'requests.status', 'requests.designer_id', 'briefs.title', 'requests.target_date']);
 
@@ -70,6 +75,7 @@ final class PortalDesignRequestController
             ]);
             $this->storeBrief($id, 1, $owner, $row->title, $row->brief, $row->reference_links);
             $this->record($id, 1, $owner, 'submitted');
+            $this->notifications->designBrief($id, 1, PortalNotificationStore::DESIGN_BRIEF_READY, $row->designer_id);
 
             return $this->result($this->find($id), 201);
         });
@@ -99,6 +105,7 @@ final class PortalDesignRequestController
             abort_unless($row->status === 'pending', 409);
             DB::table('design_requests')->where('id', $design)->update(['status' => 'returned']);
             $this->record($design, $row->brief_version, $row->designer_id, 'returned', $input['reason']);
+            $this->notifications->designBrief($design, $row->brief_version, PortalNotificationStore::DESIGN_BRIEF_RETURNED, $row->user_id);
 
             return $this->result($this->find($design));
         });
@@ -135,6 +142,7 @@ final class PortalDesignRequestController
                 'target_date' => $target, 'submitted_at' => now(),
             ]);
             $this->record($design, $version, $owner, 'resubmitted');
+            $this->notifications->designBrief($design, $version, PortalNotificationStore::DESIGN_BRIEF_READY, $row->designer_id);
 
             return $this->result($this->find($design));
         });
@@ -205,6 +213,7 @@ final class PortalDesignRequestController
                 'conversation_id' => $conversation, 'accepted_at' => now(),
             ]);
             $this->record($design, $row->brief_version, $row->designer_id, 'accepted');
+            $this->notifications->designBrief($design, $row->brief_version, PortalNotificationStore::DESIGN_BRIEF_ACCEPTED, $row->user_id);
 
             return $this->result($this->find($design));
         });
@@ -248,16 +257,16 @@ final class PortalDesignRequestController
         return $draft;
     }
 
-    private function requests(): Builder
+    private function withBrief(Builder $requests): Builder
     {
-        return DB::table('design_requests as requests')->join('design_request_drafts as drafts', 'drafts.id', '=', 'requests.draft_id')
-            ->join('design_request_briefs as briefs', fn ($join) => $join->on('briefs.design_request_id', '=', 'requests.id')
-                ->on('briefs.version', '=', 'requests.brief_version'));
+        return $requests->join('design_request_briefs as briefs', fn ($join) => $join->on('briefs.design_request_id', '=', 'requests.id')
+            ->on('briefs.version', '=', 'requests.brief_version'));
     }
 
-    private function find(int $id): object
+    private function find(int $id, ?Builder $requests = null): object
     {
-        $row = $this->requests()->where('requests.id', $id)->first(['requests.*', 'drafts.user_id', 'briefs.title', 'briefs.brief', 'drafts.mode', 'briefs.reference_links']);
+        $row = $this->withBrief($requests ?? $this->access->requests())->where('requests.id', $id)
+            ->first(['requests.*', 'drafts.user_id', 'briefs.title', 'briefs.brief', 'drafts.mode', 'briefs.reference_links']);
         abort_if($row === null, 404);
 
         return $row;
@@ -265,7 +274,7 @@ final class PortalDesignRequestController
 
     private function assigned(array $current, int $design): object
     {
-        abort_unless($current['state'] === 'completed' && in_array($current['role'], ['creative_designer', 'spv'], true), 403);
+        abort_unless($current['state'] === 'completed' && in_array($current['role'], PortalDesignRequestAccess::DESIGNER_ROLES, true), 403);
         $row = $this->find($design);
         abort_unless($row->designer_id === $current['user']->id, 404);
 
@@ -275,11 +284,8 @@ final class PortalDesignRequestController
     private function participant(Request $request, int $design): object
     {
         $current = $this->sessions->current($request);
-        abort_unless($current['state'] === 'completed', 403);
-        $row = $this->find($design);
-        abort_unless($row->user_id === $current['user']->id || $row->designer_id === $current['user']->id, 404);
 
-        return $row;
+        return $this->find($design, $this->access->visible($current));
     }
 
     private function storeBrief(int $design, int $version, int $author, string $title, string $brief, ?string $links): void

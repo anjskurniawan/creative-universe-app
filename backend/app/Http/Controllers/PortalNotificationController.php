@@ -2,7 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Messages\PortalDirectMessageAccess;
+use App\Services\Design\PortalDesignRequestAccess;
+use App\Services\Messages\PortalMessageAccess;
 use App\Services\Notifications\PortalNotificationDelivery;
 use App\Services\Notifications\PortalNotificationStore;
 use App\Services\Portal\PortalSession;
@@ -16,7 +17,12 @@ use Illuminate\Support\Facades\DB;
 
 final class PortalNotificationController
 {
-    public function __construct(private PortalSession $sessions, private LoginTicketAccess $loginTickets, private PortalDirectMessageAccess $messages) {}
+    public function __construct(
+        private PortalSession $sessions,
+        private LoginTicketAccess $loginTickets,
+        private PortalMessageAccess $messages,
+        private PortalDesignRequestAccess $design,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -65,8 +71,11 @@ final class PortalNotificationController
                 PortalNotificationStore::LOGIN_TICKET_ASSIGNED => $this->loginTickets->canReview($current)
                     && $this->loginTickets->query($current)->where('reference', $item->target)->exists()
                     ? route('portal.support.login-detail', ['reference' => $item->target], false) : null,
-                PortalNotificationStore::DIRECT_MESSAGE => $this->messages->member($current['user']->id, (int) $item->target) !== null
+                PortalNotificationStore::DIRECT_MESSAGE, PortalNotificationStore::DESIGN_MESSAGE => $this->messages->member($current, (int) $item->target) !== null
                     ? route('portal.messages.history', ['conversation' => $item->target], false) : null,
+                PortalNotificationStore::DESIGN_BRIEF_READY, PortalNotificationStore::DESIGN_BRIEF_RETURNED, PortalNotificationStore::DESIGN_BRIEF_ACCEPTED => $this->design
+                    ->visible($current)->where('requests.id', $item->target)->exists()
+                    ? route('portal.design.requests.show', ['design' => $item->target], false) : null,
                 default => null,
             };
 

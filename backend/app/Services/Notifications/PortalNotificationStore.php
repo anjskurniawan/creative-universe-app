@@ -16,6 +16,14 @@ final class PortalNotificationStore
 
     public const DIRECT_MESSAGE = 'direct_message';
 
+    public const DESIGN_MESSAGE = 'design_message';
+
+    public const DESIGN_BRIEF_READY = 'design_brief_ready';
+
+    public const DESIGN_BRIEF_RETURNED = 'design_brief_returned';
+
+    public const DESIGN_BRIEF_ACCEPTED = 'design_brief_accepted';
+
     public function __construct(private PortalAccountAccess $access) {}
 
     public function applicationSubmitted(int $applicant): void
@@ -36,9 +44,15 @@ final class PortalNotificationStore
         $this->publish("login-ticket:$reference:$action", self::LOGIN_TICKET_ASSIGNED, $reference, [$assignee]);
     }
 
-    public function directMessage(int $message, int $conversation, int $recipient, bool $signal): void
+    public function message(int $message, int $conversation, int $recipient, bool $signal, string $type): void
     {
-        $this->publish("direct-message:$message", self::DIRECT_MESSAGE, (string) $conversation, [$recipient], $signal);
+        $event = $type === 'design' ? self::DESIGN_MESSAGE : self::DIRECT_MESSAGE;
+        $this->publish("$type-message:$message", $event, (string) $conversation, [$recipient], $signal);
+    }
+
+    public function designBrief(int $design, int $version, string $type, int $recipient): void
+    {
+        $this->publish("design:$design:$version:$type", $type, (string) $design, [$recipient]);
     }
 
     private function publish(string $key, string $type, string $target, array $recipients, bool $signal = true): void
