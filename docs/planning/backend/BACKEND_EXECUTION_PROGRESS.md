@@ -62,6 +62,8 @@ Pilihan divisi pada Pengaturan Akun kini dibaca melalui API sesi sendiri, khusus
 
 Intake dan daftar tiket milik pelapor tersedia melalui sesi Portal yang onboarding-nya selesai, memakai tabel operasional terpisah dari fixture dan tiket login. Retry UUID dengan isi sama memakai tiket yang sama; perubahan payload menghasilkan konflik. Referensi MAIN-02/03, Help and Support. Pint dan tes intake/isolasi lulus **1 tes / 15 asersi** pada PHP 8.5.13. Berikutnya detail berizin, antrean petugas, pengambilan atomik dengan chat, status, pengalihan/reopen, lampiran dan notifikasi. G02 tetap **IN PROGRESS**.
 
+Detail tiket biasa dan antrean bersama Admin/Manajer/SPV tersedia, dengan filter status/pencarian nomor atau ringkasan. Pelapor hanya melihat detail miliknya; catatan internal disembunyikan dan akun lain menerima 404. Referensi MAIN-02/03 dan Help and Support. Pint serta tes intake/detail/antrean lulus **1 tes / 25 asersi** pada PHP 8.5.13. Berikutnya pengambilan atomik dengan percakapan operasional dan transisi status. G02 tetap **IN PROGRESS**.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.

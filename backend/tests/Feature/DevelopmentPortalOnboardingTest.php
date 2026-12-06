@@ -50,6 +50,14 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('member', 'POST', $root, ['summary' => 'Changed'] + $input)->assertConflict();
         $this->login('admin', 'sample-admin');
         $this->requestFrom('admin', 'GET', $root)->assertOk()->assertJsonCount(0, 'data');
+        $this->requestFrom('member', 'GET', "$root/queue")->assertForbidden();
+        $this->requestFrom('admin', 'GET', "$root/queue?status=open&q=$id")->assertOk()->assertJsonPath('total', 1);
+        $this->requestFrom('admin', 'GET', "$root/$id")->assertOk()->assertJsonPath('description', $input['description']);
+        DB::table('support_events')->where('ticket_id', $id)->update(['note' => 'Private staff note']);
+        $this->requestFrom('member', 'GET', "$root/$id")->assertOk()->assertJsonMissingPath('history.0.note');
+        $this->login('other', 'employee-two');
+        $this->requestFrom('other', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $this->requestFrom('other', 'GET', "$root/$id")->assertNotFound();
         $this->requestFrom('member', 'GET', $root)->assertOk()->assertJsonPath('data.0.id', $id);
         $this->assertDatabaseCount('support_events', 1);
         $this->assertDatabaseCount('fixture_support_tickets', 0);

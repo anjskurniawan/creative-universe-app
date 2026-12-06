@@ -134,6 +134,8 @@ Route::prefix('api/portal/support/tickets')->middleware(RequireDevelopmentAdmin:
     ->controller(PortalSupportController::class)->group(function () {
         Route::post('/', 'store');
         Route::get('/', 'index');
+        Route::get('queue', 'queue');
+        Route::get('{ticket}', 'show')->whereNumber('ticket');
     });
 
 Route::prefix('api/portal/notifications')->name('portal.notifications.')
