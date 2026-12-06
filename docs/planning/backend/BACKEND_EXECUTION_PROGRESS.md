@@ -66,6 +66,8 @@ Detail tiket biasa dan antrean bersama Admin/Manajer/SPV tersedia, dengan filter
 
 Pengambilan tiket biasa oleh petugas selain pelapor membuat penugasan, satu percakapan support operasional dan histori dalam transaksi yang sama. Retry petugas yang sama membaca percakapan tersimpan. Akses Messages mengikuti pelapor dan penanggung jawab dengan role terkini. Pint dan tes tiket/direct messages lulus **2 tes / 81 asersi** pada PHP 8.5.13. Referensi MAIN-02/03 dan Help and Support. Selanjutnya cabang kegagalan transaksi, konflik petugas, status serta notifikasi tiket. G02 tetap **IN PROGRESS**.
 
+Penanggung jawab aktif dapat memindahkan tiket antara Diproses/Menunggu Informasi atau menyelesaikannya dengan catatan publik. UUID aksi menyimpan keputusan untuk retry tanpa menggandakan histori; chat selesai menolak pesan baru. Referensi MAIN-02/03 dan Help and Support. Pint dan tes alur tiket lulus **1 tes / 35 asersi** pada PHP 8.5.13. Notifikasi tiket, penanda balasan, pengalihan/reopen dan lampiran masih terbuka; G02 tetap **IN PROGRESS**.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.

@@ -63,6 +63,12 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $conversation = $this->requestFrom('admin', 'POST', "$root/$id/claim")->assertCreated()->json('conversation_id');
         $this->requestFrom('admin', 'POST', "$root/$id/claim")->assertOk()->assertJsonPath('conversation_id', $conversation);
         $this->requestFrom('member', 'POST', "/api/portal/messages/conversations/$conversation/messages", ['client_send_id' => (string) Str::uuid(), 'body' => 'Synthetic reply'])->assertCreated();
+        $decision = ['key' => (string) Str::uuid(), 'status' => 'resolved', 'note' => 'Synthetic resolution'];
+        $this->requestFrom('member', 'PATCH', "$root/$id/status", $decision)->assertForbidden();
+        $this->requestFrom('admin', 'PATCH', "$root/$id/status", $decision)->assertOk();
+        $this->requestFrom('admin', 'PATCH', "$root/$id/status", $decision)->assertOk();
+        $this->requestFrom('member', 'POST', "/api/portal/messages/conversations/$conversation/messages", ['client_send_id' => (string) Str::uuid(), 'body' => 'After closure'])->assertForbidden();
+        $this->requestFrom('member', 'GET', "$root/$id")->assertOk()->assertJsonPath('history.2.public_note', 'Synthetic resolution');
         $this->assertDatabaseCount('fixture_support_tickets', 0);
     }
 

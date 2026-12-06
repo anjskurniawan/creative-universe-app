@@ -80,7 +80,7 @@ final class PortalSupportController
         if (! in_array($current['user']->id, [$row->reporter_user_id, $row->assignee_user_id], true)) {
             unset($result['conversation_id']);
         }
-        $columns = ['status', 'actor_id', 'created_at'];
+        $columns = ['status', 'actor_id', 'created_at', 'public_note'];
         if ($this->staff($current)) {
             $columns[] = 'note';
         }
@@ -92,6 +92,29 @@ final class PortalSupportController
     private function staff(array $current): bool
     {
         return in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true);
+    }
+
+    public function status(Request $request, int $ticket): JsonResponse
+    {
+        return $this->sessions->transaction($request, function (array $current) use ($request, $ticket): JsonResponse {
+            abort_unless($current['state'] === 'completed' && $this->staff($current), 403);
+            $row = DB::table('support_tickets')->where('id', $ticket)->lockForUpdate()->first();
+            abort_if($row === null, 404);
+            abort_unless($row->assignee_user_id === $current['user']->id, 403);
+            $input = $request->validate(['key' => ['required', 'uuid'], 'status' => ['required', Rule::in(['processing', 'waiting', 'resolved'])], 'note' => ['required', 'string', 'max:4000']]);
+            $key = strtolower($input['key']);
+            $previous = DB::table('support_events')->where(['ticket_id' => $ticket, 'action_key' => $key])->first();
+            if ($previous !== null) {
+                abort_unless($previous->actor_id === $current['user']->id && $previous->status === $input['status'] && $previous->public_note === $input['note'], 409);
+
+                return response()->json(['status' => $previous->status]);
+            }
+            abort_unless(in_array($row->status, ['processing', 'waiting'], true) && $row->status !== $input['status'], 409);
+            DB::table('support_tickets')->where('id', $ticket)->update(['status' => $input['status'], 'updated_at' => now()]);
+            DB::table('support_events')->insert(['ticket_id' => $ticket, 'actor_id' => $current['user']->id, 'status' => $input['status'], 'action_key' => $key, 'public_note' => $input['note'], 'created_at' => now()]);
+
+            return response()->json(['status' => $input['status']]);
+        });
     }
 
     public function claim(Request $request, int $ticket): JsonResponse
