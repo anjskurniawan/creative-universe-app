@@ -18,6 +18,7 @@ use App\Http\Controllers\FixtureOperationsController;
 use App\Http\Controllers\FixturePhotoController;
 use App\Http\Controllers\FixtureSupportController;
 use App\Http\Controllers\FixtureVideoController;
+use App\Http\Controllers\PortalCreativeSpaceController;
 use App\Http\Controllers\PortalDesignCancellationController;
 use App\Http\Controllers\PortalDesignDraftController;
 use App\Http\Controllers\PortalDesignPauseController;
@@ -181,6 +182,14 @@ Route::prefix('api/portal/odcs/design')->middleware(RequireDevelopmentAdmin::cla
         Route::post('requests/{design}/cancellations', 'requestCancellation')->whereNumber('design');
         Route::post('requests/{design}/cancel', 'cancel')->whereNumber('design');
         Route::post('requests/{design}/cancellations/{cancellation}/decision', 'decide')->whereNumber(['design', 'cancellation']);
+    });
+
+Route::prefix('api/portal/creative-space')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalCreativeSpaceController::class)->group(function () {
+        Route::get('directory', 'index');
+        Route::get('showcase/{member}', 'showcase')->whereNumber('member');
+        Route::patch('showcase/{member}/name', 'rename')->whereNumber('member');
+        Route::get('membership-history/{member}', 'history')->whereNumber('member');
     });
 
 // Fixture routes retain their separate testing-only gate.

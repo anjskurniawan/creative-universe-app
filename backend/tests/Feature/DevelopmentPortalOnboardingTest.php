@@ -926,6 +926,49 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseHas('design_cancellations', ['id' => $request, 'status' => 'superseded']);
     }
 
+    public function test_creative_space_reads_live_membership_and_keeps_authorized_history(): void
+    {
+        $designer = $this->setUpDesignReviewTeam();
+        $spv = DB::table('auth_identities')->where('username', 'employee-two')->value('user_id');
+        $root = '/api/portal/creative-space';
+        $this->requestFrom('owner', 'GET', "$root/directory")->assertForbidden();
+        $this->requestFrom('admin', 'GET', "$root/directory")->assertForbidden();
+        $this->requestFrom('spv', 'GET', "$root/directory")->assertOk()->assertJsonPath('total', 2);
+        $this->requestFrom('designer', 'GET', "$root/showcase/$spv")->assertOk()
+            ->assertExactJson(['member' => ['id' => $spv, 'name' => 'Synthetic Employee', 'photo_url' => null, 'job_title' => null, 'specializations' => []]]);
+        $this->requestFrom('owner', 'GET', "$root/showcase/$designer")->assertForbidden();
+        $this->requestFrom('designer', 'GET', "$root/membership-history/$spv")->assertForbidden();
+        $this->requestFrom('designer', 'PATCH', "$root/showcase/$designer/name", ['name' => 'Unauthorized edit'])->assertForbidden();
+        $this->requestFrom('spv', 'PATCH', "$root/showcase/$spv/name", ['name' => 'Unauthorized edit'])->assertForbidden();
+        $this->requestFrom('spv', 'PATCH', "$root/showcase/$designer/name", ['name' => 'Updated Designer', 'role' => 'manager'])->assertUnprocessable();
+        $this->requestFrom('spv', 'PATCH', "$root/showcase/$designer/name", ['name' => 'Updated Designer'])->assertOk()
+            ->assertJsonPath('member.name', 'Updated Designer');
+        $this->requestFrom('spv', 'PATCH', "$root/showcase/$designer/name", ['name' => 'Updated Designer'])->assertOk();
+        $this->assertDatabaseCount('account_admin_events', 1);
+        $this->assertDatabaseHas('account_admin_events', ['user_id' => $designer, 'actor_id' => $spv, 'action' => 'creative_name_updated']);
+        $this->requestFrom('spv', 'GET', "$root/directory?q=Updated")->assertOk()->assertJsonPath('data.0.id', $designer)->assertJsonPath('total', 1);
+        $this->requestFrom('designer', 'GET', "$root/showcase/$designer")->assertOk()->assertJsonPath('member.name', 'Updated Designer');
+        $this->requestFrom('designer', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('role', 'creative_designer');
+
+        $this->requestFrom('spv', 'POST', "/api/portal/accounts/$designer/resign")->assertNoContent();
+        $this->requestFrom('designer', 'GET', "$root/directory")->assertUnauthorized();
+        $this->requestFrom('spv', 'GET', "$root/showcase/$designer")->assertNotFound();
+        $this->requestFrom('spv', 'GET', "$root/directory")->assertOk()->assertJsonPath('total', 1);
+        $ended = $this->requestFrom('admin', 'GET', "$root/membership-history/$designer")->assertOk()->json('data.0.ended_at');
+        $this->assertNotNull($ended);
+        $this->requestFrom('spv', 'GET', "$root/membership-history/$designer")->assertOk()->assertJsonPath('data.0.ended_at', $ended);
+        $this->travel(2)->minutes();
+        $this->requestFrom('admin', 'POST', "/api/portal/accounts/$designer/reactivate", [
+            'department_code' => 'creative', 'role' => 'creative_video',
+        ])->assertNoContent();
+        $this->login('designer-new', 'employee-one');
+        $this->requestFrom('designer-new', 'GET', "$root/showcase/$designer")->assertOk()->assertJsonPath('member.id', $designer);
+        $this->requestFrom('designer-new', 'GET', "$root/membership-history/$designer")->assertOk()->assertJsonPath('total', 2)
+            ->assertJsonPath('data.0.ended_at', $ended)->assertJsonPath('data.1.role', 'creative_video')->assertJsonPath('data.1.ended_at', null);
+        $this->requestFrom('spv', 'GET', "$root/membership-history/$designer")->assertOk()->assertJsonPath('total', 1);
+        $this->requestFrom('spv', 'PATCH', "$root/showcase/$designer/name", ['name' => 'Unauthorized edit'])->assertForbidden();
+    }
+
     private function setUpDesignReviewTeam(): int
     {
         $this->setUpPortal();

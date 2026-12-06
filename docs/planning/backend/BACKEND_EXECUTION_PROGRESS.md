@@ -183,3 +183,11 @@
 - Referensi PRD DES-04 serta *Alur Design ODCS* bagian Pembatalan task Design. Bukti mencakup estimasi sebelum dan sesudah pembatalan, larangan ACC atas brief yang dibatalkan, izin Leader, kelanjutan saat ditolak, penutupan timer dengan histori alokasi, serta konflik keputusan yang sudah tergantikan.
 - PASS Pint delapan berkas, tes terarah **14 tes / 599 asersi**, regresi **113 tes / 2.178 asersi**, serta migrasi SQLite development dan MySQL 8.4.13 disposable. Commit jeda `6fabf14` sudah terverifikasi di `main`.
 - Urgent Request, perubahan target setelah ACC, dan reassign tetap terbuka. Direktori Creative Space dapat dikerjakan secara independen dari konfigurasi OD-10.
+
+## Lanjutan · CSP-01 · Direktori internal, nama, dan histori keanggotaan
+
+- **OPERATIONAL VERIFIED** di Portal development untuk daftar/pencarian dan showcase anggota Creative aktif dengan ID akun yang sama. Sumbernya adalah keanggotaan, divisi, role, onboarding, dan pembatasan akun Portal saat permintaan dibuka. Nama dapat dikoreksi Leader sesuai hierarki pengelolaan. SPV mengelola nama Designer. Koreksi menyimpan nilai sebelum/sesudah serta aktor tanpa mengubah role.
+- Riwayat periode tersedia bagi anggota Creative yang masih aktif untuk dirinya, bagi Admin/Manajer sesuai lingkup pengelolaan, dan bagi SPV untuk periode Designer. Resign menghapus anggota dari direktori serta showcase. Saat kembali, identitas yang sama menampilkan rentang lama dan baru. Profil baca tidak memuat kontak atau nilai.
+- Referensi PRD CSP-01, *Direktori dan Showcase Creative*, *Profil Anggota Divisi Creative*, dan *Report Bulanan Creative*. Jabatan, spesialisasi, foto privat, availability, serta publikasi dan akses luar Creative tetap menunggu OD-08/12. Profil development mengembalikan nilai kosong saat sumber tersebut belum tersedia.
+- PASS Pint tiga berkas, tes Creative Space operasional dan fixture **4 tes / 94 asersi**, serta regresi **114 tes / 2.236 asersi**. Commit pembatalan Design `0c63346` sudah terverifikasi di `main`.
+- Berikutnya FRM-01. Kerjakan draft privat dan preview tanpa respons secara independen dari izin penerbitan dan akses publik OD-14.

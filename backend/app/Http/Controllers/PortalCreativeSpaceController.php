@@ -1,0 +1,96 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\Portal\PortalAccountAccess;
+use App\Services\Portal\PortalSession;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+final class PortalCreativeSpaceController
+{
+    private const CREATIVE_ROLES = [...PortalSession::CREATIVE_LEADERS, ...PortalSession::CREATIVE_AGENTS];
+
+    public function __construct(private PortalSession $sessions, private PortalAccountAccess $accounts) {}
+
+    public function index(Request $request): JsonResponse
+    {
+        $this->requireCreative($this->sessions->current($request));
+        $input = $request->validate(['q' => ['sometimes', 'required', 'string', 'max:150']]);
+        $profiles = $this->members()->when(isset($input['q']), fn (Builder $query) => $query->whereLike('users.name', '%'.$input['q'].'%'))
+            ->orderBy('users.name')->orderBy('users.id')->paginate(25, ['users.id', 'users.name']);
+
+        return response()->json($profiles->through($this->profile(...)));
+    }
+
+    public function showcase(Request $request, int $member): JsonResponse
+    {
+        $this->requireCreative($this->sessions->current($request));
+        $profile = $this->members()->where('users.id', $member)->first(['users.id', 'users.name']);
+        abort_if($profile === null, 404);
+
+        return response()->json(['member' => $this->profile($profile)]);
+    }
+
+    public function history(Request $request, int $member): JsonResponse
+    {
+        $current = $this->sessions->current($request);
+        abort_unless($current['state'] === 'completed', 403);
+        $role = $current['role'];
+        $own = $member === $current['user']->id && in_array($role, self::CREATIVE_ROLES, true);
+        abort_unless($own || in_array($role, ['admin', ...PortalSession::CREATIVE_LEADERS], true), 403);
+        $periods = DB::table('creative_memberships')->where('user_id', $member)
+            ->when(! $own && $role === 'spv', fn (Builder $query) => $query->where('role', 'creative_designer'));
+        abort_unless($periods->exists(), 404);
+
+        return response()->json($periods->orderBy('started_at')->orderBy('id')->paginate(25, ['user_id', 'role', 'started_at', 'ended_at']));
+    }
+
+    public function rename(Request $request, int $member): JsonResponse
+    {
+        return $this->sessions->transaction($request, function (array $current) use ($request, $member): JsonResponse {
+            abort_unless($current['state'] === 'completed' && in_array($current['role'], PortalSession::CREATIVE_LEADERS, true), 403);
+            $profile = $this->members()->where('users.id', $member)->lockForUpdate()->first(['users.id', 'users.name', 'user_roles.role']);
+            abort_if($profile === null, 404);
+            abort_unless($this->accounts->canManage($current['role'], $profile->role)
+                && ($current['role'] !== 'spv' || $profile->role === 'creative_designer'), 403);
+            if (array_diff_key($request->all(), ['name' => true]) !== []) {
+                throw ValidationException::withMessages(['profile' => 'Send only editable profile fields.']);
+            }
+            $name = $request->validate(['name' => ['required', 'string', 'max:150']])['name'];
+            if ($name !== $profile->name) {
+                DB::table('users')->where('id', $member)->update(['name' => $name, 'updated_at' => now()]);
+                $this->accounts->auditAdministration($member, $current['user']->id, 'creative_name_updated', [
+                    'name' => ['before' => $profile->name, 'after' => $name],
+                ]);
+                $profile->name = $name;
+            }
+
+            return response()->json(['member' => $this->profile($profile)]);
+        });
+    }
+
+    private function members(): Builder
+    {
+        return $this->accounts->activeAccounts()->whereIn('user_roles.role', self::CREATIVE_ROLES);
+    }
+
+    private function requireCreative(array $current): void
+    {
+        abort_unless($current['state'] === 'completed' && in_array($current['role'], self::CREATIVE_ROLES, true), 403);
+    }
+
+    private function profile(object $member): array
+    {
+        return [
+            'id' => $member->id,
+            'name' => $member->name,
+            'job_title' => null,
+            'specializations' => [],
+            'photo_url' => null,
+        ];
+    }
+}
