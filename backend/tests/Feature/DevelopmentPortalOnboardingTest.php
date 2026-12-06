@@ -37,6 +37,24 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('member', 'GET', '/api/portal/account')->assertOk()->assertJsonPath('name', 'josé oneil');
     }
 
+    public function test_regular_support_intake_is_private_and_idempotent(): void
+    {
+        $this->setUpPortal();
+        $this->login('member', 'employee-one');
+        $root = '/api/portal/support/tickets';
+        $input = ['key' => (string) Str::uuid(), 'module' => 'portal', 'summary' => 'Synthetic issue', 'description' => 'Synthetic details'];
+        $this->requestFrom('member', 'POST', $root, $input)->assertForbidden();
+        $this->requestFrom('member', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $id = $this->requestFrom('member', 'POST', $root, $input)->assertCreated()->json('id');
+        $this->requestFrom('member', 'POST', $root, $input)->assertOk()->assertJsonPath('id', $id);
+        $this->requestFrom('member', 'POST', $root, ['summary' => 'Changed'] + $input)->assertConflict();
+        $this->login('admin', 'sample-admin');
+        $this->requestFrom('admin', 'GET', $root)->assertOk()->assertJsonCount(0, 'data');
+        $this->requestFrom('member', 'GET', $root)->assertOk()->assertJsonPath('data.0.id', $id);
+        $this->assertDatabaseCount('support_events', 1);
+        $this->assertDatabaseCount('fixture_support_tickets', 0);
+    }
+
     public function test_non_creative_onboarding_is_idempotent_and_rotates_the_limited_session(): void
     {
         $this->setUpPortal();

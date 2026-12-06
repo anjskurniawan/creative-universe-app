@@ -33,6 +33,7 @@ use App\Http\Controllers\PortalProductionIntakeController;
 use App\Http\Controllers\PortalRetailKvController;
 use App\Http\Controllers\PortalRetailOpeningController;
 use App\Http\Controllers\PortalRetailStoreController;
+use App\Http\Controllers\PortalSupportController;
 use App\Http\Middleware\RequireDevelopmentAdmin;
 use App\Http\Middleware\RequireLocalPortalFixture;
 use Illuminate\Support\Facades\Route;
@@ -127,6 +128,12 @@ Route::prefix('api/portal/support')->name('portal.support.')
         Route::get('login-queue/{reference}', 'show')->whereUuid('reference')->name('login-detail');
         Route::post('login-queue/{reference}/{action}', 'update')->whereUuid('reference')
             ->whereIn('action', ['assign', 'reopen', 'status', 'follow-up', 'request-handoff']);
+    });
+
+Route::prefix('api/portal/support/tickets')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalSupportController::class)->group(function () {
+        Route::post('/', 'store');
+        Route::get('/', 'index');
     });
 
 Route::prefix('api/portal/notifications')->name('portal.notifications.')

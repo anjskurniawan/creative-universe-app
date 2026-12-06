@@ -6,15 +6,15 @@ Mandat eksekusi: [workflow tujuh goal](BACKEND_REMAINING_WORK.md). Baseline audi
 
 | Goal | Status | Sisa utama / posisi |
 | --- | --- | --- |
-| G01 Portal Foundation | IN PROGRESS (aktif) | Kebijakan akun/akses yang tersisa, integrasi port Doran dan lifecycle operasional; verifikasi provider resmi ditunda. |
-| G02 Main App | IN PROGRESS | Katalog modul, dashboard, tiket biasa, file privat dan integrasi notifikasi. |
+| G01 Portal Foundation | IN PROGRESS | Kebijakan akun/akses yang tersisa, integrasi port Doran dan lifecycle operasional; verifikasi provider resmi ditunda. |
+| G02 Main App | IN PROGRESS (aktif) | Katalog modul, dashboard, tiket biasa, file privat dan integrasi notifikasi. |
 | G03 ODCS Design | IN PROGRESS | Perubahan target, urgent, reassign, file/serah terima/rating, external task, Big Project. |
 | G04 ODCS Video dan Foto | IN PROGRESS | PIC, praproduksi, moodboard, agenda, workflow produksi/revisi/serah terima. |
 | G05 Creative Space | IN PROGRESS | Profil kerja, assessment, rubrik/presensi/bukti, rapor/PDF. |
 | G06 Retail Store | FEATURE COMPLETE | Alur KV, Branding, kalender, akses, notifikasi dan laporan berjalan pada API development. Kebijakan file resmi dan integrasi eksternal tercatat sebagai deferred. |
 | G07 Form | IN PROGRESS | Publish, response login/publik, edit, izin, filter/ekspor. |
 
-**Goal selesai: 1/7.** Berikutnya G01 Portal Foundation. Rekonsiliasi akun, kredensial, role dan sesi terhadap PRD serta implementasi Portal development, lalu selesaikan gap fungsional yang tersisa. Catatan historis berikut tetap dipertahankan.
+**Goal selesai: 1/7.** Pekerjaan aktif beralih ke G02 Main App karena penerimaan penuh G01 memerlukan OD-05 tentang toleransi salah ketik nama dan katalog resmi. G01 belum selesai; sisa pengelolaan akun/onboarding dan kebijakan lokal tetap terbuka. Catatan historis berikut tetap dipertahankan.
 
 ### G01 checkpoint foto profil akun
 
@@ -57,6 +57,10 @@ Cabang kegagalan audit reset Admin terverifikasi: transaksi mengembalikan hash s
 Koreksi nama Creative kini menerima Admin sesuai kewenangan sistem pada Guidebook; hierarki Manajer/SPV dan larangan edit mandiri tetap diuji. Referensi FND-03 serta Peran dan Hak Akses bagian profil Creative. Pint dan tes direktori/profil Creative lulus **1 tes / 70 asersi** pada PHP 8.5.13. G01 tetap **IN PROGRESS**.
 
 Pilihan divisi pada Pengaturan Akun kini dibaca melalui API sesi sendiri, khusus User Doran non-Creative, dengan hanya divisi aktif selain Creative. Setelah role berubah menjadi Creative, endpoint langsung menolak sesi yang sama. Sumber kode resmi dan otoritas pemeliharaan katalog tetap OD-05. Referensi FND-03 dan Pengelolaan Akun bagian Divisi. Pint dan tes perpindahan divisi lulus **1 tes / 46 asersi** pada PHP 8.5.13. G01 tetap **IN PROGRESS**.
+
+### G02 checkpoint tiket bantuan biasa
+
+Intake dan daftar tiket milik pelapor tersedia melalui sesi Portal yang onboarding-nya selesai, memakai tabel operasional terpisah dari fixture dan tiket login. Retry UUID dengan isi sama memakai tiket yang sama; perubahan payload menghasilkan konflik. Referensi MAIN-02/03, Help and Support. Pint dan tes intake/isolasi lulus **1 tes / 15 asersi** pada PHP 8.5.13. Berikutnya detail berizin, antrean petugas, pengambilan atomik dengan chat, status, pengalihan/reopen, lampiran dan notifikasi. G02 tetap **IN PROGRESS**.
 
 ### G06 checkpoint KV Management
 
