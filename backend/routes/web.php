@@ -252,6 +252,7 @@ Route::prefix('api/portal/retail/tasks')->middleware(RequireDevelopmentAdmin::cl
 Route::prefix('api/portal/retail')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
     ->controller(PortalRetailKvController::class)->group(function () {
         Route::get('performance', 'performance');
+        Route::get('designers', 'designers');
         Route::put('performance-access/{account}', 'reportAccess')->whereNumber('account');
         Route::get('stores/{store}/tasks', 'storeTasks')->whereNumber('store');
     });

@@ -1327,6 +1327,8 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->approve('admin', $manager, 'manager')->assertOk();
         $this->approve('admin', $first, 'creative_designer')->assertOk();
         $this->approve('admin', $second, 'creative_designer')->assertOk();
+        $this->requestFrom('manager', 'GET', '/api/portal/retail/designers')->assertOk()->assertJsonPath('total', 2);
+        $this->requestFrom('first', 'GET', '/api/portal/retail/designers')->assertForbidden();
         $store = $this->requestFrom('manager', 'POST', '/api/portal/retail/stores', [
             'key' => (string) Str::uuid(), 'name' => 'Reassignment branch', 'location' => 'Surabaya',
         ])->assertCreated()->json('id');
@@ -1356,6 +1358,7 @@ class DevelopmentPortalOnboardingTest extends TestCase
             'department_code' => 'demo-business', 'reason' => 'Change of department',
         ])->assertNoContent();
         $this->requestFrom('second', 'GET', "$root/$task")->assertNotFound();
+        $this->requestFrom('manager', 'GET', '/api/portal/retail/designers')->assertOk()->assertJsonPath('total', 1);
         $this->requestFrom('second', 'GET', "$root/$task/files/$file")->assertNotFound();
         $this->requestFrom('second', 'POST', "$root/$task/files", [
             'key' => (string) Str::uuid(), 'kind' => 'draft', 'file' => UploadedFile::fake()->createWithContent('draft3.txt', 'other'),

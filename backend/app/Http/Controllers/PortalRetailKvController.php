@@ -23,6 +23,18 @@ final class PortalRetailKvController
         return response()->json($this->visible($this->sessions->current($request))->orderByDesc('id')->paginate(25));
     }
 
+    public function designers(Request $request): JsonResponse
+    {
+        $current = $this->sessions->current($request);
+        abort_unless($current['state'] === 'completed' && in_array($current['role'], ['admin', 'manager'], true), 403);
+        $input = $request->validate(['q' => ['sometimes', 'required', 'string', 'max:150']]);
+        $designers = $this->accounts->activeAccounts()->where('user_roles.role', 'creative_designer')
+            ->when(isset($input['q']), fn (Builder $query) => $query->whereLike('users.name', '%'.$input['q'].'%'))
+            ->orderBy('users.name')->orderBy('users.id')->paginate(25, ['users.id', 'users.name']);
+
+        return response()->json($designers);
+    }
+
     public function storeTasks(Request $request, int $store): JsonResponse
     {
         $current = $this->sessions->current($request);
