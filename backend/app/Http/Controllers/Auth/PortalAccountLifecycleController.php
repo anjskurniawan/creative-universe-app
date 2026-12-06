@@ -6,6 +6,8 @@ use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
 use App\Services\PortalDeviceSessions;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +17,51 @@ use Illuminate\Validation\ValidationException;
 final class PortalAccountLifecycleController
 {
     public function __construct(private PortalSession $sessions, private PortalAccountAccess $access, private PortalDeviceSessions $devices) {}
+
+    public function index(Request $request): JsonResponse
+    {
+        $current = $this->sessions->current($request);
+        abort_unless($current['state'] === 'completed' && in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true), 403);
+        $input = $request->validate(['q' => ['sometimes', 'required', 'string', 'max:150']]);
+        $roles = array_values(array_filter(['member', ...PortalSession::CREATIVE_LEADERS, ...PortalSession::CREATIVE_AGENTS],
+            fn (string $role) => $this->access->canManage($current['role'], $role)));
+        $accounts = DB::table('users')->join('user_roles', 'user_roles.user_id', '=', 'users.id')
+            ->join('onboarding_states', 'onboarding_states.user_id', '=', 'users.id')
+            ->leftJoin('departments', 'departments.id', '=', 'users.department_id')
+            ->where('onboarding_states.status', 'completed')->whereIn('user_roles.role', $roles)
+            ->whereExists(DB::table('auth_identities')->whereColumn('auth_identities.user_id', 'users.id')
+                ->where('provider', 'doran')->where('provider_subject', 'like', 'sandbox:%'))
+            ->when(isset($input['q']), fn (Builder $query) => $query->where(function (Builder $query) use ($input) {
+                $query->whereLike('users.name', '%'.$input['q'].'%')->orWhereExists(
+                    DB::table('auth_identities')->whereColumn('auth_identities.user_id', 'users.id')
+                        ->where('provider', 'doran')->whereLike('username', '%'.$input['q'].'%')
+                );
+            }))
+            ->orderBy('users.name')->orderBy('users.id')
+            ->paginate(25, ['users.id', 'users.name', 'user_roles.role', 'user_roles.access_enabled', 'departments.code as department_code']);
+
+        return response()->json($accounts)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function show(Request $request, int $account): JsonResponse
+    {
+        $current = $this->sessions->current($request);
+        $this->managedAccount($current, $account);
+        $profile = DB::table('users')->join('user_roles', 'user_roles.user_id', '=', 'users.id')
+            ->leftJoin('departments', 'departments.id', '=', 'users.department_id')
+            ->join('auth_identities', fn ($join) => $join->on('auth_identities.user_id', '=', 'users.id')
+                ->where('auth_identities.provider', 'doran')->where('auth_identities.provider_subject', 'like', 'sandbox:%'))
+            ->where('users.id', $account)->first([
+                'users.id', 'users.name', 'users.email', 'users.whatsapp_number', 'users.created_at', 'users.last_login_at',
+                'user_roles.role', 'user_roles.access_enabled', 'departments.code as department_code', 'auth_identities.username',
+            ]);
+        abort_if($profile === null, 404);
+        $restriction = $this->access->restriction($account);
+
+        return response()->json(['account' => $profile, 'restriction' => $restriction === null ? null : [
+            'status' => $restriction->status, 'reason' => $restriction->reason, 'resumes_at' => $restriction->resumes_at,
+        ]])->header('Cache-Control', 'private, no-store');
+    }
 
     public function suspend(Request $request, int $account): Response
     {

@@ -72,9 +72,13 @@ Route::prefix('api/portal')->name('portal.')
         Route::post('creative-approvals/{candidate}/decision', 'decision')->whereNumber('candidate');
     });
 
+Route::get('api/portal/accounts', [PortalAccountLifecycleController::class, 'index'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal');
+
 Route::prefix('api/portal/accounts/{account}')->where(['account' => '[0-9]+'])
     ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
     ->controller(PortalAccountLifecycleController::class)->group(function () {
+        Route::get('/', 'show');
         Route::post('suspend', 'suspend');
         Route::post('resume', 'resume');
         Route::post('resign', 'resign');

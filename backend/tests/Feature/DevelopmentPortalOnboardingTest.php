@@ -246,6 +246,30 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertSame(3, DB::table('account_admin_events')->where('user_id', $member)->where('action', 'department_transferred')->count());
     }
 
+    public function test_account_directory_and_detail_follow_management_hierarchy(): void
+    {
+        $this->setUpPortal();
+        $manager = $this->submitCreative('manager', 'employee-one');
+        $agent = $this->submitCreative('agent', 'employee-two');
+        $this->login('member', 'employee-three');
+        $this->requestFrom('member', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $member = DB::table('auth_identities')->where('username', 'employee-three')->value('user_id');
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $this->approve('admin', $agent, 'creative_designer')->assertOk();
+        $this->requestFrom('member', 'GET', '/api/portal/accounts')->assertForbidden();
+        $this->requestFrom('admin', 'GET', '/api/portal/accounts')->assertOk()->assertJsonPath('total', 3)
+            ->assertJsonMissingPath('data.0.whatsapp_number')->assertJsonMissingPath('data.0.email');
+        $this->requestFrom('admin', 'GET', '/api/portal/accounts?q=employee-three')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $member);
+        $this->requestFrom('manager', 'GET', '/api/portal/accounts')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $agent);
+        $this->requestFrom('manager', 'GET', "/api/portal/accounts/$member")->assertForbidden();
+        $this->requestFrom('manager', 'GET', "/api/portal/accounts/$agent")->assertOk()
+            ->assertJsonPath('account.whatsapp_number', '+12025550141')->assertHeader('Cache-Control', 'no-store, private');
+        $this->requestFrom('admin', 'POST', "/api/portal/accounts/$agent/resign")->assertNoContent();
+        $this->requestFrom('admin', 'GET', "/api/portal/accounts/$agent")->assertOk()->assertJsonPath('restriction.status', 'resigned');
+        $this->requestFrom('admin', 'GET', '/api/portal/accounts')->assertOk()->assertJsonPath('total', 3);
+    }
+
     public function test_admin_can_correct_non_creative_member_name_with_audited_reason(): void
     {
         $this->setUpPortal();
