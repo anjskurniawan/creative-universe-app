@@ -48,6 +48,8 @@ Notifikasi perubahan KV juga dikirim ke Manajer dan SPV aktif sesuai cakupan tas
 
 Pencatatan ACC dan pengiriman KV memeriksa integritas versi file yang dirujuk sebelum menyimpan keputusan. Tes terarah Retail lulus **8 tes / 224 asersi**, termasuk penolakan ACC untuk file rusak. G06 tetap IN PROGRESS.
 
+Retry unggahan dengan kunci yang sama kini memeriksa isi file yang tersimpan sebelum mengembalikan hasil sebelumnya. File rusak menghasilkan konflik, sementara retry file utuh mengembalikan ID yang sama. Tes terarah Retail lulus **8 tes / 227 asersi**. G06 masih IN PROGRESS.
+
 Deferred pasca-M1: full MySQL acceptance, staging/provider resmi, security/performance lanjutan, backup/restore, production readiness. Blocker fungsional yang benar-benar belum teratasi tetap tercatat dan menahan goal terkait.
 
 ## Baseline Codex Cloud

@@ -66,6 +66,8 @@ final class PortalRetailKvController
             if ($existing !== null) {
                 abort_unless($existing->uploader_id === $actor && $existing->kind === $data['kind'] && hash_equals($existing->content_hash, $hash)
                     && $existing->name === $file->getClientOriginalName(), 409);
+                $stored = base64_decode($existing->encoded_contents, true);
+                abort_unless($stored !== false && hash_equals($existing->content_hash, hash('sha256', $stored)), 409, 'The stored file failed its integrity check.');
 
                 return response()->json(['id' => $existing->id, 'version' => $existing->version]);
             }
