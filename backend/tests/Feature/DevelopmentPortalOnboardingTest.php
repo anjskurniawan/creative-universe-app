@@ -1298,6 +1298,40 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseCount('retail_kv_tasks', 2);
     }
 
+    public function test_retail_kv_reassignment_updates_file_and_notification_access(): void
+    {
+        $this->setUpPortal();
+        $manager = $this->submitCreative('manager', 'employee-one');
+        $first = $this->submitCreative('first', 'employee-two');
+        $second = $this->submitCreative('second', 'employee-three');
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $this->approve('admin', $first, 'creative_designer')->assertOk();
+        $this->approve('admin', $second, 'creative_designer')->assertOk();
+        $store = $this->requestFrom('manager', 'POST', '/api/portal/retail/stores', [
+            'key' => (string) Str::uuid(), 'name' => 'Reassignment branch', 'location' => 'Surabaya',
+        ])->assertCreated()->json('id');
+        $root = '/api/portal/retail/tasks';
+        $task = $this->requestFrom('manager', 'POST', $root, [
+            'key' => (string) Str::uuid(), 'store_id' => $store,
+            'vendor_id' => DB::table('retail_vendors')->where('code', 'fushion')->value('id'), 'assignees' => [$first],
+        ])->assertCreated()->json('id');
+        $notice = DB::table('notifications')->where(['type' => 'retail_kv_updated', 'target' => (string) $task])->value('id');
+        $file = $this->requestFrom('first', 'POST', "$root/$task/files", [
+            'key' => (string) Str::uuid(), 'kind' => 'draft', 'file' => UploadedFile::fake()->createWithContent('draft.txt', 'original'),
+        ])->assertCreated()->json('id');
+        $this->requestFrom('manager', 'PATCH', "$root/$task/people", ['assignees' => [$second]])->assertOk();
+        $this->requestFrom('first', 'GET', "$root/$task")->assertNotFound();
+        $this->requestFrom('first', 'GET', "$root/$task/files/$file")->assertNotFound();
+        $this->requestFrom('first', 'POST', "/api/portal/notifications/$notice/open")->assertNotFound();
+        $this->requestFrom('second', 'GET', "$root/$task/files/$file")->assertOk()->assertSee('original');
+        $this->requestFrom('second', 'POST', "$root/$task/files", [
+            'key' => (string) Str::uuid(), 'kind' => 'draft', 'file' => UploadedFile::fake()->createWithContent('draft2.txt', 'revision'),
+        ])->assertCreated()->assertJsonPath('version', 2);
+        $this->requestFrom('manager', 'GET', "$root/$task")->assertOk()
+            ->assertJsonPath('history.2.details.assignees.before', [$first])->assertJsonPath('history.2.details.assignees.after', [$second]);
+    }
+
     private function setUpDesignReviewTeam(): int
     {
         $this->setUpPortal();

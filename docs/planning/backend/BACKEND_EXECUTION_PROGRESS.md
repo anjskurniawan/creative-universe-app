@@ -40,6 +40,8 @@ Pada checkpoint `1a46aa0`, regresi penuh SQLite `vendor/bin/phpunit --do-not-cac
 
 Tes akses file KV kini memverifikasi bahwa akun CC dapat mengunduh setelah ditambahkan dan segera kehilangan akses setelah dicabut. Tes terarah Retail lulus **6 tes / 158 asersi**. G06 masih IN PROGRESS. Pemeriksaan skenario penugasan Designer dan regresi goal masih perlu dilengkapi.
 
+Tes pergantian Designer membuktikan akses task, file dan tujuan notifikasi Designer lama dicabut, Designer baru dapat membaca versi sebelumnya dan mengunggah versi berikutnya, serta histori menyimpan perubahan penugasan. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter "test_retail_kv_|FixtureRetail"` lulus **7 tes / 186 asersi**. G06 masih IN PROGRESS, dengan regresi penutupan goal dan pemeriksaan kebutuhan tersisa.
+
 Deferred pasca-M1: full MySQL acceptance, staging/provider resmi, security/performance lanjutan, backup/restore, production readiness. Blocker fungsional yang benar-benar belum teratasi tetap tercatat dan menahan goal terkait.
 
 ## Baseline Codex Cloud
