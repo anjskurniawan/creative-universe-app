@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Design\PortalDesignPlanning;
 use App\Services\Design\PortalDesignRequestAccess;
+use App\Services\Design\PortalDesignTimer;
 use App\Services\Notifications\PortalNotificationStore;
 use App\Services\Portal\PortalSession;
 use Carbon\CarbonImmutable;
@@ -18,6 +19,7 @@ final class PortalDesignWorkController
         private PortalDesignRequestAccess $access,
         private PortalDesignPlanning $planning,
         private PortalNotificationStore $notifications,
+        private PortalDesignTimer $timer,
     ) {}
 
     public function start(Request $request, int $design): JsonResponse
@@ -33,7 +35,10 @@ final class PortalDesignWorkController
             abort_unless(in_array($task->status, ['queued', 'paused', 'spv_revision', 'minor_queued'], true) && $task->accepted_minutes > 0, 409);
             $this->requireNext($task);
             $revision = $this->activeMinor($design);
+            $paused = $task->status === 'paused' ? DB::table('design_work_sessions')->where('design_request_id', $design)
+                ->orderByDesc('id')->lockForUpdate()->first(['id', 'kind']) : null;
             $kind = match (true) {
+                $paused !== null => $paused->kind,
                 $task->status === 'spv_revision' => 'spv_revision',
                 $revision !== null => 'orderer_revision',
                 default => 'production',
@@ -43,13 +48,16 @@ final class PortalDesignWorkController
             if ($task->first_started_at === null) {
                 $changes += ['first_started_at' => $at, 'sla_due_at' => $this->planning->dueAt($task->designer_id, $task->accepted_minutes, $at)];
             }
-            DB::table('design_work_sessions')->insert([
+            $session = DB::table('design_work_sessions')->insertGetId([
                 'design_request_id' => $design, 'designer_id' => $task->designer_id, 'active_designer_id' => $task->designer_id,
                 'kind' => $kind, 'started_at' => $at, 'revision_id' => $revision?->id,
             ]);
+            if ($paused !== null) {
+                $this->timer->resume($paused->id, $session);
+            }
             DB::table('design_requests')->where('id', $design)->update($changes);
 
-            return $this->state($this->task($design));
+            return $this->state($this->access->task($design));
         });
     }
 
@@ -75,10 +83,10 @@ final class PortalDesignWorkController
                 'design_request_id' => $design, 'version' => $version, 'author_id' => $task->designer_id,
                 'submit_key' => $key, 'output' => $input['output'], 'submitted_at' => $at,
             ]);
-            $this->stopTimer($active->id, 'output_submitted');
+            $this->timer->stop($active->id, 'output_submitted');
             DB::table('design_requests')->where('id', $design)->update(['status' => 'spv_review']);
 
-            return $this->state($this->task($design), $version, 201);
+            return $this->state($this->access->task($design), $version, 201);
         });
     }
 
@@ -86,7 +94,7 @@ final class PortalDesignWorkController
     {
         return $this->sessions->transaction($request, function (array $current) use ($request, $design): JsonResponse {
             abort_unless($current['state'] === 'completed' && $current['role'] === 'spv', 403);
-            $task = $this->task($design, lock: true);
+            $task = $this->access->task($design, lock: true);
             $reviewer = $current['user']->id;
             $input = $request->validate([
                 'version' => ['required', 'integer', 'min:1'], 'decision' => ['required', 'in:approve,revise'],
@@ -124,7 +132,7 @@ final class PortalDesignWorkController
             }
             DB::table('design_requests')->where('id', $design)->update($changes);
 
-            return $this->state($this->task($design), $version);
+            return $this->state($this->access->task($design), $version);
         });
     }
 
@@ -172,7 +180,7 @@ final class PortalDesignWorkController
     {
         return $this->sessions->transaction($request, function (array $current) use ($request, $design): JsonResponse {
             abort_unless($current['state'] === 'completed', 403);
-            $task = $this->task($design, lock: true);
+            $task = $this->access->task($design, lock: true);
             $reviewer = $current['user']->id;
             abort_unless($task->user_id === $reviewer, 404);
             $input = $request->validate([
@@ -219,7 +227,7 @@ final class PortalDesignWorkController
             DB::table('design_requests')->where('id', $design)->update(['status' => $status]);
             $this->notifications->designEvent($design, $version, PortalNotificationStore::DESIGN_OUTPUT_DECIDED, $task->designer_id);
 
-            return $this->state($this->task($design, lock: true), $version);
+            return $this->state($this->access->task($design, lock: true), $version);
         });
     }
 
@@ -260,7 +268,7 @@ final class PortalDesignWorkController
     {
         $task = $this->readable($this->sessions->current($request), $design);
         $sessions = DB::table('design_work_sessions')->where('design_request_id', $design)->orderByDesc('id')
-            ->paginate(25, ['designer_id', 'kind', 'started_at', 'ended_at', 'end_reason', 'trigger_design_id', 'revision_id']);
+            ->paginate(25, ['id', 'designer_id', 'kind', 'started_at', 'ended_at', 'end_reason', 'trigger_design_id', 'revision_id']);
 
         return response()->json($this->fields($task) + ['work_sessions' => $sessions]);
     }
@@ -298,22 +306,15 @@ final class PortalDesignWorkController
         $active = DB::table('design_work_sessions')->where('active_designer_id', $designer)
             ->whereIn('kind', ['production', 'orderer_revision'])->lockForUpdate()->first();
         if ($active !== null) {
-            $this->stopTimer($active->id, 'paused_for_revision', $design);
+            $this->timer->stop($active->id, 'paused_for_revision', $design);
             DB::table('design_requests')->where('id', $active->design_request_id)->update(['status' => 'paused']);
         }
-    }
-
-    private function stopTimer(int $session, string $reason, ?int $trigger = null): void
-    {
-        DB::table('design_work_sessions')->where('id', $session)->update([
-            'active_designer_id' => null, 'ended_at' => now(), 'end_reason' => $reason, 'trigger_design_id' => $trigger,
-        ]);
     }
 
     private function assigned(array $current, int $design): object
     {
         abort_unless($current['state'] === 'completed' && in_array($current['role'], PortalDesignRequestAccess::DESIGNER_ROLES, true), 403);
-        $task = $this->task($design, lock: true);
+        $task = $this->access->task($design, lock: true);
         abort_unless($task->designer_id === $current['user']->id, 404);
 
         return $task;
@@ -323,18 +324,9 @@ final class PortalDesignWorkController
     {
         abort_unless($current['state'] === 'completed', 403);
         if (in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true)) {
-            return $this->task($design);
+            return $this->access->task($design);
         }
         $row = $this->access->visible($current)->where('requests.id', $design)->first(['requests.*', 'drafts.user_id']);
-        abort_if($row === null, 404);
-
-        return $row;
-    }
-
-    private function task(int $design, bool $lock = false): object
-    {
-        $query = $this->access->requests()->where('requests.id', $design);
-        $row = ($lock ? $query->lockForUpdate() : $query)->first(['requests.*', 'drafts.user_id']);
         abort_if($row === null, 404);
 
         return $row;

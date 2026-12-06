@@ -19,6 +19,7 @@ use App\Http\Controllers\FixturePhotoController;
 use App\Http\Controllers\FixtureSupportController;
 use App\Http\Controllers\FixtureVideoController;
 use App\Http\Controllers\PortalDesignDraftController;
+use App\Http\Controllers\PortalDesignPauseController;
 use App\Http\Controllers\PortalDesignReplacementController;
 use App\Http\Controllers\PortalDesignRequestController;
 use App\Http\Controllers\PortalDesignWorkController;
@@ -163,6 +164,14 @@ Route::prefix('api/portal/odcs/design')->middleware(RequireDevelopmentAdmin::cla
         Route::get('replacements', 'index');
         Route::post('requests/{design}/replacements', 'propose')->whereNumber('design');
         Route::post('requests/{design}/replacements/{proposal}/decision', 'decide')->whereNumber(['design', 'proposal']);
+    });
+
+Route::prefix('api/portal/odcs/design')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalDesignPauseController::class)->group(function () {
+        Route::get('pause-requests', 'index');
+        Route::post('requests/{design}/pause-requests', 'requestPause')->whereNumber('design');
+        Route::post('requests/{design}/pause', 'pause')->whereNumber('design');
+        Route::post('requests/{design}/pause-requests/{pause}/decision', 'decide')->whereNumber(['design', 'pause']);
     });
 
 // Fixture routes retain their separate testing-only gate.

@@ -14,6 +14,15 @@ final class PortalDesignRequestAccess
         return DB::table('design_requests as requests')->join('design_request_drafts as drafts', 'drafts.id', '=', 'requests.draft_id');
     }
 
+    public function task(int $design, bool $lock = false): object
+    {
+        $row = $this->requests()->where('requests.id', $design)
+            ->when($lock, fn (Builder $query) => $query->lockForUpdate())->first(['requests.*', 'drafts.user_id']);
+        abort_if($row === null, 404);
+
+        return $row;
+    }
+
     public function visible(array $current): Builder
     {
         abort_unless($current['state'] === 'completed', 403);

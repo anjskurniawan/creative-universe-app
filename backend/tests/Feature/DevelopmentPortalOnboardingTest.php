@@ -634,14 +634,7 @@ class DevelopmentPortalOnboardingTest extends TestCase
     public function test_design_work_timer_and_spv_revisions_preserve_the_first_delivery_sla(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-04 08:00:00 Asia/Jakarta'));
-        $this->setUpPortal();
-        $designer = $this->submitCreative('designer', 'employee-one');
-        $spv = $this->submitCreative('spv', 'employee-two');
-        $this->login('owner', 'employee-three');
-        $this->requestFrom('owner', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
-        $this->login('admin', 'sample-admin');
-        $this->approve('admin', $designer, 'creative_designer')->assertOk();
-        $this->approve('admin', $spv, 'spv')->assertOk();
+        $designer = $this->setUpDesignReviewTeam();
         config(['app.development_design_calendar' => [
             'holidays' => [], 'categories' => [
                 'demo-long' => ['quadrant' => 1, 'minutes' => 480, 'revisions' => 1, 'designers' => [$designer]],
@@ -750,14 +743,7 @@ class DevelopmentPortalOnboardingTest extends TestCase
     public function test_design_replacement_is_atomic_and_keeps_the_original_delivery_history(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-04 08:00:00 Asia/Jakarta'));
-        $this->setUpPortal();
-        $designer = $this->submitCreative('designer', 'employee-one');
-        $spv = $this->submitCreative('spv', 'employee-two');
-        $this->login('owner', 'employee-three');
-        $this->requestFrom('owner', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
-        $this->login('admin', 'sample-admin');
-        $this->approve('admin', $designer, 'creative_designer')->assertOk();
-        $this->approve('admin', $spv, 'spv')->assertOk();
+        $designer = $this->setUpDesignReviewTeam();
         $calendar = [
             'holidays' => [],
             'categories' => ['demo' => ['quadrant' => 2, 'minutes' => 120, 'revisions' => 1, 'designers' => [$designer]]],
@@ -816,6 +802,77 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseHas('design_request_briefs', ['design_request_id' => $replacement, 'version' => 1, 'author_id' => $designer]);
         $this->assertDatabaseCount('design_requests', 2);
         $this->assertDatabaseCount('design_orderer_reviews', 1);
+    }
+
+    public function test_design_manual_pauses_are_supervised_and_bound_to_the_active_work_session(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-04 08:00:00 Asia/Jakarta'));
+        $designer = $this->setUpDesignReviewTeam();
+        config(['app.development_design_calendar' => [
+            'holidays' => [],
+            'categories' => ['demo' => ['quadrant' => 2, 'minutes' => 120, 'revisions' => 1, 'designers' => [$designer]]],
+        ]]);
+        $root = '/api/portal/odcs/design';
+        $draft = $this->requestFrom('owner', 'POST', "$root/drafts", [
+            'key' => (string) Str::uuid(), 'designer_id' => $designer, 'category_code' => 'demo',
+            'title' => 'Timer test', 'brief' => 'Synthetic timer scope', 'mode' => 'auto',
+        ])->assertCreated()->json('id');
+        $design = $this->requestFrom('owner', 'POST', "$root/drafts/$draft/submit", ['revision' => 1])->assertCreated()->json('id');
+        $task = "$root/requests/$design";
+        $this->requestFrom('designer', 'POST', "$task/acc")->assertOk();
+        $sla = $this->requestFrom('designer', 'POST', "$task/start")->assertOk()->json('sla_due_at');
+        $session = $this->requestFrom('designer', 'GET', "$task/timing")->assertOk()->json('work_sessions.data.0.id');
+        $payload = ['key' => (string) Str::uuid(), 'session_id' => $session, 'reason' => 'Request a temporary break'];
+        $pause = $this->requestFrom('designer', 'POST', "$task/pause-requests", $payload)->assertCreated()->assertJsonPath('status', 'pending')->json('id');
+        $this->requestFrom('designer', 'POST', "$task/pause-requests", $payload)->assertOk()->assertJsonPath('id', $pause);
+        $this->requestFrom('spv', 'GET', "$root/pause-requests?status=pending")->assertOk()->assertJsonPath('data.0.id', $pause);
+        $this->requestFrom('owner', 'GET', "$root/pause-requests")->assertForbidden();
+        $this->requestFrom('designer', 'POST', "$task/pause-requests/$pause/decision", ['decision' => 'approved'])->assertForbidden();
+        $this->requestFrom('spv', 'POST', "$task/pause-requests/$pause/decision", ['decision' => 'rejected'])->assertOk();
+        $this->requestFrom('designer', 'GET', "$task/timing")->assertOk()->assertJsonPath('status', 'working')->assertJsonPath('work_sessions.data.0.ended_at', null);
+
+        $pause = $this->requestFrom('designer', 'POST', "$task/pause-requests", ['key' => (string) Str::uuid()] + $payload)->assertCreated()->json('id');
+        $this->travel(10)->minutes();
+        $this->requestFrom('spv', 'POST', "$task/pause-requests/$pause/decision", ['decision' => 'approved'])->assertOk()->assertJsonPath('status', 'approved');
+        $this->requestFrom('designer', 'GET', "$task/timing")->assertOk()->assertJsonPath('status', 'paused')->assertJsonPath('sla_due_at', $sla)
+            ->assertJsonPath('work_sessions.data.0.ended_at', '2026-12-04 01:10:00');
+        $this->travel(5)->minutes();
+        $this->requestFrom('designer', 'POST', "$task/start")->assertOk()->assertJsonPath('sla_due_at', $sla);
+        $resumed = $this->requestFrom('designer', 'GET', "$task/timing")->assertOk()->assertJsonPath('work_sessions.data.0.started_at', '2026-12-04 01:15:00')
+            ->json('work_sessions.data.0.id');
+        $this->assertDatabaseHas('design_work_pauses', ['id' => $pause, 'resume_session_id' => $resumed]);
+        $this->requestFrom('designer', 'POST', "$task/pause-requests", ['key' => (string) Str::uuid()] + $payload)->assertConflict();
+
+        $pending = $this->requestFrom('designer', 'POST', "$task/pause-requests", ['key' => (string) Str::uuid(), 'session_id' => $resumed])
+            ->assertCreated()->json('id');
+        $direct = ['key' => (string) Str::uuid(), 'session_id' => $resumed];
+        $this->requestFrom('admin', 'POST', "$task/pause", $direct)->assertForbidden();
+        $this->requestFrom('spv', 'POST', "$task/pause", $direct)->assertCreated()->assertJsonPath('source', 'direct');
+        $this->requestFrom('spv', 'POST', "$task/pause", $direct)->assertOk();
+        $this->requestFrom('spv', 'POST', "$task/pause-requests/$pending/decision", ['decision' => 'approved'])->assertConflict();
+        $this->assertDatabaseHas('design_work_pauses', ['id' => $pending, 'status' => 'superseded']);
+        $this->requestFrom('designer', 'POST', "$task/start")->assertOk();
+
+        $lastSession = $this->requestFrom('designer', 'GET', "$task/timing")->assertOk()->json('work_sessions.data.0.id');
+        $pending = $this->requestFrom('designer', 'POST', "$task/pause-requests", ['key' => (string) Str::uuid(), 'session_id' => $lastSession])
+            ->assertCreated()->json('id');
+        $this->requestFrom('designer', 'POST', "$task/outputs", ['key' => (string) Str::uuid(), 'output' => 'Synthetic output'])->assertCreated();
+        $this->requestFrom('spv', 'POST', "$task/pause-requests/$pending/decision", ['decision' => 'approved'])->assertConflict();
+        $this->requestFrom('designer', 'GET', "$task/timing")->assertOk()->assertJsonPath('status', 'spv_review')->assertJsonPath('sla_due_at', $sla);
+    }
+
+    private function setUpDesignReviewTeam(): int
+    {
+        $this->setUpPortal();
+        $designer = $this->submitCreative('designer', 'employee-one');
+        $spv = $this->submitCreative('spv', 'employee-two');
+        $this->login('owner', 'employee-three');
+        $this->requestFrom('owner', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $designer, 'creative_designer')->assertOk();
+        $this->approve('admin', $spv, 'spv')->assertOk();
+
+        return $designer;
     }
 
     private function setUpPortal(): void

@@ -47,7 +47,7 @@ final class PortalDesignReplacementController
     {
         return $this->sessions->transaction($request, function (array $current) use ($request, $design): JsonResponse {
             abort_unless($current['state'] === 'completed' && in_array($current['role'], PortalDesignRequestAccess::DESIGNER_ROLES, true), 403);
-            $task = $this->task($design);
+            $task = $this->access->task($design, lock: true);
             $actor = $current['user']->id;
             abort_unless($task->designer_id === $actor, 404);
             $input = $request->validate([
@@ -92,7 +92,7 @@ final class PortalDesignReplacementController
     {
         return $this->sessions->transaction($request, function (array $current) use ($request, $design, $proposal): JsonResponse {
             abort_unless($current['state'] === 'completed' && in_array($current['role'], PortalSession::CREATIVE_LEADERS, true), 403);
-            $task = $this->task($design);
+            $task = $this->access->task($design, lock: true);
             $actor = $current['user']->id;
             $input = $request->validate([
                 'decision' => ['required', 'in:approved,rejected'],
@@ -120,14 +120,6 @@ final class PortalDesignReplacementController
 
             return response()->json($this->details($query->first()));
         });
-    }
-
-    private function task(int $design): object
-    {
-        $task = $this->access->requests()->where('requests.id', $design)->lockForUpdate()->first(['requests.*', 'drafts.user_id']);
-        abort_if($task === null, 404);
-
-        return $task;
     }
 
     private function createReplacement(object $proposal, int $owner): int
