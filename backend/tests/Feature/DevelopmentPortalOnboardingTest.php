@@ -267,6 +267,10 @@ class DevelopmentPortalOnboardingTest extends TestCase
             ->assertJsonPath('account.whatsapp_number', '+12025550141')->assertHeader('Cache-Control', 'no-store, private');
         $this->requestFrom('admin', 'POST', "/api/portal/accounts/$agent/resign")->assertNoContent();
         $this->requestFrom('admin', 'GET', "/api/portal/accounts/$agent")->assertOk()->assertJsonPath('restriction.status', 'resigned');
+        $this->requestFrom('manager', 'GET', "/api/portal/accounts/$member/history")->assertForbidden();
+        $this->requestFrom('manager', 'GET', "/api/portal/accounts/$agent/history")->assertOk()
+            ->assertJsonPath('administration.data.0.action', 'resigned')->assertJsonPath('administration.data.0.changes.previous_role', 'creative_designer')
+            ->assertHeader('Cache-Control', 'no-store, private');
         $this->requestFrom('admin', 'GET', '/api/portal/accounts')->assertOk()->assertJsonPath('total', 3);
     }
 
@@ -291,6 +295,9 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $event = DB::table('account_admin_events')->where('user_id', $member)->where('action', 'member_name_corrected')->sole();
         $this->assertSame('Official name correction', $event->reason);
         $this->assertSame(['name' => ['before' => 'Synthetic Employee', 'after' => $input['name']]], json_decode($event->changes, true));
+        $this->requestFrom('admin', 'GET', "/api/portal/accounts/$member/history")->assertOk()
+            ->assertJsonPath('administration.data.0.changes.name.after', $input['name'])
+            ->assertJsonPath('administration.data.0.reason', $input['reason']);
     }
 
     public function test_account_settings_follow_the_current_session_and_share_preferences_across_devices(): void

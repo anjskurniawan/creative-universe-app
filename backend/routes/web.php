@@ -79,6 +79,7 @@ Route::prefix('api/portal/accounts/{account}')->where(['account' => '[0-9]+'])
     ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
     ->controller(PortalAccountLifecycleController::class)->group(function () {
         Route::get('/', 'show');
+        Route::get('history', 'history');
         Route::post('suspend', 'suspend');
         Route::post('resume', 'resume');
         Route::post('resign', 'resign');

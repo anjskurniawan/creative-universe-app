@@ -63,6 +63,23 @@ final class PortalAccountLifecycleController
         ]])->header('Cache-Control', 'private, no-store');
     }
 
+    public function history(Request $request, int $account): JsonResponse
+    {
+        $this->managedAccount($this->sessions->current($request), $account);
+        $administration = DB::table('account_admin_events')->where('user_id', $account)->orderByDesc('id')
+            ->paginate(25, ['id', 'actor_id', 'action', 'changes', 'reason', 'created_at'], 'administration_page');
+        $access = DB::table('account_access_events')->where('user_id', $account)->orderByDesc('id')
+            ->paginate(25, ['id', 'actor_id', 'previous_status', 'new_status', 'reason', 'effective_at', 'created_at'], 'access_page');
+        $administration->through(function (object $event): object {
+            $event->changes = json_decode($event->changes, true, flags: JSON_THROW_ON_ERROR);
+
+            return $event;
+        });
+
+        return response()->json(['administration' => $administration, 'access' => $access])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function suspend(Request $request, int $account): Response
     {
         $this->sessions->transaction($request, function (array $current) use ($request, $account): void {
