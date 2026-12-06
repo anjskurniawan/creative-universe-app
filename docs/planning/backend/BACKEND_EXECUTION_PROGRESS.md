@@ -22,6 +22,8 @@ Baseline `d27daeb`. Akun Portal yang onboarding-nya selesai dapat membaca, mengg
 
 Migrasi SQLite development berhasil. Pint lulus untuk empat berkas, tes terarah lulus **2 tes / 66 asersi**, dan regresi penuh PHP 8.5.13/SQLite lulus **122 tes / 2.649 asersi**. Implementasi development menerima JPEG dan PNG seperti fixture yang ada; kebijakan ukuran, format dan retensi resmi masih menunggu OD-08. Akses foto anggota lain sesuai izin, integrasi profil Creative Space, dan sisa lifecycle Portal belum selesai. G01 tetap **IN PROGRESS**.
 
+Lanjutan integrasi menampilkan tautan foto pada direktori dan showcase Creative Space hanya jika foto tersedia. Pengunduhan memakai pemeriksaan role dan keanggotaan aktif yang sama dengan showcase, serta memeriksa integritas foto. Akses hilang setelah anggota keluar; foto tetap privat untuk role di luar cakupan direktori. Tes terarah akun dan Creative Space lulus **2 tes / 89 asersi** pada PHP 8.5.13, termasuk akses ditolak dan anggota tidak aktif. G01 tetap **IN PROGRESS**; kebijakan file resmi dan sisa lifecycle Portal tetap terbuka.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.

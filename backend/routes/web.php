@@ -196,6 +196,7 @@ Route::prefix('api/portal/creative-space')->middleware(RequireDevelopmentAdmin::
     ->controller(PortalCreativeSpaceController::class)->group(function () {
         Route::get('directory', 'index');
         Route::get('showcase/{member}', 'showcase')->whereNumber('member');
+        Route::get('showcase/{member}/photo', 'photo')->whereNumber('member');
         Route::patch('showcase/{member}/name', 'rename')->whereNumber('member');
         Route::get('membership-history/{member}', 'history')->whereNumber('member');
     });

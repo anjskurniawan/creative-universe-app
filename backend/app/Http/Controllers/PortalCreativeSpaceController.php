@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Services\Portal\PortalAccountAccess;
+use App\Services\Portal\PortalProfilePhoto;
 use App\Services\Portal\PortalSession;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -14,14 +16,14 @@ final class PortalCreativeSpaceController
 {
     private const CREATIVE_ROLES = [...PortalSession::CREATIVE_LEADERS, ...PortalSession::CREATIVE_AGENTS];
 
-    public function __construct(private PortalSession $sessions, private PortalAccountAccess $accounts) {}
+    public function __construct(private PortalSession $sessions, private PortalAccountAccess $accounts, private PortalProfilePhoto $photos) {}
 
     public function index(Request $request): JsonResponse
     {
         $this->requireCreative($this->sessions->current($request));
         $input = $request->validate(['q' => ['sometimes', 'required', 'string', 'max:150']]);
         $profiles = $this->members()->when(isset($input['q']), fn (Builder $query) => $query->whereLike('users.name', '%'.$input['q'].'%'))
-            ->orderBy('users.name')->orderBy('users.id')->paginate(25, ['users.id', 'users.name']);
+            ->orderBy('users.name')->orderBy('users.id')->paginate(25, ['users.id', 'users.name', 'portal_profile_photos.user_id as photo_owner']);
 
         return response()->json($profiles->through($this->profile(...)));
     }
@@ -29,10 +31,18 @@ final class PortalCreativeSpaceController
     public function showcase(Request $request, int $member): JsonResponse
     {
         $this->requireCreative($this->sessions->current($request));
-        $profile = $this->members()->where('users.id', $member)->first(['users.id', 'users.name']);
+        $profile = $this->members()->where('users.id', $member)->first(['users.id', 'users.name', 'portal_profile_photos.user_id as photo_owner']);
         abort_if($profile === null, 404);
 
         return response()->json(['member' => $this->profile($profile)]);
+    }
+
+    public function photo(Request $request, int $member): Response
+    {
+        $this->requireCreative($this->sessions->current($request));
+        abort_unless($this->members()->where('users.id', $member)->exists(), 404);
+
+        return $this->photos->responseFor($member);
     }
 
     public function history(Request $request, int $member): JsonResponse
@@ -53,7 +63,7 @@ final class PortalCreativeSpaceController
     {
         return $this->sessions->transaction($request, function (array $current) use ($request, $member): JsonResponse {
             abort_unless($current['state'] === 'completed' && in_array($current['role'], PortalSession::CREATIVE_LEADERS, true), 403);
-            $profile = $this->members()->where('users.id', $member)->lockForUpdate()->first(['users.id', 'users.name', 'user_roles.role']);
+            $profile = $this->members()->where('users.id', $member)->lockForUpdate()->first(['users.id', 'users.name', 'user_roles.role', 'portal_profile_photos.user_id as photo_owner']);
             abort_if($profile === null, 404);
             abort_unless($this->accounts->canManage($current['role'], $profile->role)
                 && ($current['role'] !== 'spv' || $profile->role === 'creative_designer'), 403);
@@ -75,7 +85,8 @@ final class PortalCreativeSpaceController
 
     private function members(): Builder
     {
-        return $this->accounts->activeAccounts()->whereIn('user_roles.role', self::CREATIVE_ROLES);
+        return $this->accounts->activeAccounts()->leftJoin('portal_profile_photos', 'portal_profile_photos.user_id', '=', 'users.id')
+            ->whereIn('user_roles.role', self::CREATIVE_ROLES);
     }
 
     private function requireCreative(array $current): void
@@ -90,7 +101,7 @@ final class PortalCreativeSpaceController
             'name' => $member->name,
             'job_title' => null,
             'specializations' => [],
-            'photo_url' => null,
+            'photo_url' => $member->photo_owner === null ? null : url('/api/portal/creative-space/showcase/'.$member->id.'/photo'),
         ];
     }
 }

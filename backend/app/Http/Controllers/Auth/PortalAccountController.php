@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Services\Portal\PortalProfilePhoto;
 use App\Services\Portal\PortalSession;
 use App\Services\PortalDeviceSessions;
 use Illuminate\Http\JsonResponse;
@@ -13,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 final class PortalAccountController
 {
-    public function __construct(private PortalSession $sessions, private PortalDeviceSessions $devices) {}
+    public function __construct(private PortalSession $sessions, private PortalDeviceSessions $devices, private PortalProfilePhoto $photos) {}
 
     public function profile(Request $request): JsonResponse
     {
@@ -25,15 +26,8 @@ final class PortalAccountController
     public function photo(Request $request): Response
     {
         $current = $this->fullAccess($this->sessions->current($request));
-        $photo = DB::table('portal_profile_photos')->where('user_id', $current['user']->id)->first();
-        abort_if($photo === null, 404);
-        $bytes = base64_decode($photo->encoded_contents, true);
-        abort_unless($bytes !== false && hash_equals($photo->content_hash, hash('sha256', $bytes)), 500);
 
-        return response($bytes, 200, [
-            'Content-Type' => $photo->mime_type, 'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        return $this->photos->responseFor($current['user']->id);
     }
 
     public function replacePhoto(Request $request): Response

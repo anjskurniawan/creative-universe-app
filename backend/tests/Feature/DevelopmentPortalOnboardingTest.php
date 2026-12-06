@@ -937,6 +937,12 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('spv', 'GET', "$root/directory")->assertOk()->assertJsonPath('total', 2);
         $this->requestFrom('designer', 'GET', "$root/showcase/$spv")->assertOk()
             ->assertExactJson(['member' => ['id' => $spv, 'name' => 'Synthetic Employee', 'photo_url' => null, 'job_title' => null, 'specializations' => []]]);
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aXcAAAAASUVORK5CYII=');
+        $this->requestFrom('designer', 'POST', '/api/portal/account/photo', ['photo' => UploadedFile::fake()->createWithContent('portrait.png', $png)])->assertNoContent();
+        $this->requestFrom('spv', 'GET', "$root/showcase/$designer")->assertOk()->assertJsonPath('member.photo_url', url("$root/showcase/$designer/photo"));
+        $this->assertSame($png, $this->requestFrom('spv', 'GET', "$root/showcase/$designer/photo")->assertOk()->getContent());
+        $this->requestFrom('owner', 'GET', "$root/showcase/$designer/photo")->assertForbidden();
+        $this->requestFrom('spv', 'GET', "$root/showcase/$spv/photo")->assertNotFound();
         $this->requestFrom('owner', 'GET', "$root/showcase/$designer")->assertForbidden();
         $this->requestFrom('designer', 'GET', "$root/membership-history/$spv")->assertForbidden();
         $this->requestFrom('designer', 'PATCH', "$root/showcase/$designer/name", ['name' => 'Unauthorized edit'])->assertForbidden();
@@ -954,6 +960,7 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('spv', 'POST', "/api/portal/accounts/$designer/resign")->assertNoContent();
         $this->requestFrom('designer', 'GET', "$root/directory")->assertUnauthorized();
         $this->requestFrom('spv', 'GET', "$root/showcase/$designer")->assertNotFound();
+        $this->requestFrom('spv', 'GET', "$root/showcase/$designer/photo")->assertNotFound();
         $this->requestFrom('spv', 'GET', "$root/directory")->assertOk()->assertJsonPath('total', 1);
         $ended = $this->requestFrom('admin', 'GET', "$root/membership-history/$designer")->assertOk()->json('data.0.ended_at');
         $this->assertNotNull($ended);
