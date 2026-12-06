@@ -1223,10 +1223,22 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $task = $this->requestFrom('manager', 'POST', $root, $payload)->assertCreated()->json('id');
         $this->requestFrom('manager', 'POST', $root, $payload)->assertOk()->assertJsonPath('id', $task);
         $this->requestFrom('manager', 'POST', $root, ['title' => 'Different'] + $payload)->assertConflict();
+        $newBranch = [
+            'key' => (string) Str::uuid(), 'vendor_id' => $vendor, 'assignees' => [$designer],
+            'branch' => ['key' => (string) Str::uuid(), 'name' => 'New KV branch', 'location' => 'Bandung'],
+        ];
+        $newTask = $this->requestFrom('manager', 'POST', $root, $newBranch)->assertCreated()->json('id');
+        $this->requestFrom('manager', 'POST', $root, $newBranch)->assertOk()->assertJsonPath('id', $newTask);
+        $this->assertDatabaseHas('retail_stores', ['name' => 'New KV branch']);
+        $invalid = ['key' => (string) Str::uuid(), 'assignees' => [$cc], 'branch' => ['key' => (string) Str::uuid(), 'name' => 'Rollback branch', 'location' => 'Solo']] + $newBranch;
+        $this->requestFrom('manager', 'POST', $root, $invalid)->assertUnprocessable();
+        $this->assertDatabaseMissing('retail_stores', ['name' => 'Rollback branch']);
         $this->requestFrom('cc', 'GET', "$root/$task")->assertOk();
+        $this->requestFrom('cc', 'GET', "/api/portal/retail/stores/$store/tasks")->assertOk()->assertJsonPath('total', 1);
         $this->requestFrom('cc', 'PATCH', "$root/$task/people", ['cc' => []])->assertForbidden();
         $this->requestFrom('manager', 'PATCH', "$root/$task/people", ['cc' => []])->assertOk();
         $this->requestFrom('cc', 'GET', "$root/$task")->assertNotFound();
+        $this->requestFrom('cc', 'GET', "/api/portal/retail/stores/$store/tasks")->assertOk()->assertJsonPath('total', 0);
         $this->requestFrom('designer', 'GET', "$root/$task")->assertOk()->assertJsonPath('history.1.type', 'people_changed');
         $upload = ['key' => (string) Str::uuid(), 'kind' => 'draft', 'file' => UploadedFile::fake()->createWithContent('draft.txt', 'draft content')];
         $file = $this->requestFrom('designer', 'POST', "$root/$task/files", $upload)->assertCreated()->json('id');
@@ -1248,10 +1260,10 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $report = '/api/portal/retail/performance?from=2000-01-01&to=2099-12-31';
         $this->requestFrom('cc', 'GET', $report)->assertForbidden();
         $this->requestFrom('manager', 'PUT', "/api/portal/retail/performance-access/$cc", ['granted' => true])->assertNoContent();
-        $this->requestFrom('cc', 'GET', $report)->assertOk()->assertJsonPath('total', 1)->assertJsonPath('no_deadline', 1);
+        $this->requestFrom('cc', 'GET', $report)->assertOk()->assertJsonPath('total', 2)->assertJsonPath('no_deadline', 2);
         $this->requestFrom('manager', 'PUT', "/api/portal/retail/performance-access/$cc", ['granted' => false])->assertNoContent();
         $this->requestFrom('cc', 'GET', $report)->assertForbidden();
-        $this->assertDatabaseCount('retail_kv_tasks', 1);
+        $this->assertDatabaseCount('retail_kv_tasks', 2);
     }
 
     private function setUpDesignReviewTeam(): int

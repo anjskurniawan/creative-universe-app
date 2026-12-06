@@ -15,11 +15,19 @@ final class PortalRetailKvController
 {
     private const REPORT_PERMISSION = 'retail.performance.view';
 
-    public function __construct(private PortalSession $sessions, private PortalAccountAccess $accounts) {}
+    public function __construct(private PortalSession $sessions, private PortalAccountAccess $accounts, private PortalRetailStoreController $stores) {}
 
     public function index(Request $request): JsonResponse
     {
         return response()->json($this->visible($this->sessions->current($request))->orderByDesc('id')->paginate(25));
+    }
+
+    public function storeTasks(Request $request, int $store): JsonResponse
+    {
+        $current = $this->sessions->current($request);
+        abort_unless(DB::table('retail_stores')->where('id', $store)->exists(), 404);
+
+        return response()->json($this->visible($current)->where('store_id', $store)->orderByDesc('id')->paginate(25));
     }
 
     public function show(Request $request, int $task): JsonResponse
@@ -227,7 +235,13 @@ final class PortalRetailKvController
         return $this->sessions->transaction($request, function (array $current) use ($request): JsonResponse {
             $actor = $this->manager($current);
             $data = $request->validate([
-                'key' => ['required', 'uuid'], 'store_id' => ['required', 'integer', 'exists:retail_stores,id'],
+                'key' => ['required', 'uuid'], 'store_id' => ['required_without:branch', 'prohibits:branch', 'integer', 'exists:retail_stores,id'],
+                'branch' => ['required_without:store_id', 'array:key,name,location,official_branch_code,confirm_distinct'],
+                'branch.key' => ['required_with:branch', 'uuid'],
+                'branch.name' => ['required_with:branch', 'string', 'max:150'],
+                'branch.location' => ['exclude_without:branch', 'required_without:branch.official_branch_code', 'nullable', 'string', 'max:250'],
+                'branch.official_branch_code' => ['nullable', 'string', 'max:60'],
+                'branch.confirm_distinct' => ['sometimes', 'boolean'],
                 'vendor_id' => ['required', 'integer', 'exists:retail_vendors,id'], 'title' => ['nullable', 'string', 'max:180'],
                 'vendor_pic' => ['nullable', 'string', 'max:180'], 'deadline' => ['nullable', 'date_format:Y-m-d'],
                 'assignees' => ['required', 'array', 'list', 'min:1'], 'assignees.*' => ['required', 'integer', 'distinct'],
@@ -238,10 +252,10 @@ final class PortalRetailKvController
             sort($assignees);
             sort($cc);
             $values = [
-                'store_id' => (int) $data['store_id'], 'vendor_id' => (int) $data['vendor_id'],
+                'store_id' => isset($data['store_id']) ? (int) $data['store_id'] : null, 'vendor_id' => (int) $data['vendor_id'],
                 'title' => $data['title'] ?? null, 'vendor_pic' => $data['vendor_pic'] ?? null, 'deadline' => $data['deadline'] ?? null,
             ];
-            $fingerprint = hash('sha256', json_encode([$values, $assignees, $cc], JSON_THROW_ON_ERROR));
+            $fingerprint = hash('sha256', json_encode([$values, $data['branch'] ?? null, $assignees, $cc], JSON_THROW_ON_ERROR));
             $key = ['created_by' => $actor, 'create_key' => strtolower($data['key'])];
             $existing = DB::table('retail_kv_tasks')->where($key)->lockForUpdate()->first();
             if ($existing !== null) {
@@ -250,6 +264,11 @@ final class PortalRetailKvController
                 return response()->json(['id' => $existing->id]);
             }
             $this->validatePeople($assignees, $cc);
+            if (isset($data['branch'])) {
+                $result = $this->stores->createBranch($data['branch'], $actor);
+                abort_if($result->getStatusCode() === 409, 409, 'Review the existing stores before creating the task.');
+                $values['store_id'] = $result->getData()->id;
+            }
             $id = DB::table('retail_kv_tasks')->insertGetId($key + $values + ['fingerprint' => $fingerprint, 'created_at' => now(), 'updated_at' => now()]);
             $this->replacePeople($id, 'designer', $assignees);
             $this->replacePeople($id, 'cc', $cc);

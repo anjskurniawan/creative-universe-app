@@ -24,6 +24,8 @@ Lanjutan KV menambahkan unggahan dan pembacaan file privat berbasis database unt
 
 Laporan KV awal menghitung status, tepat waktu, terlambat, tugas terbuka melewati deadline, tugas tanpa deadline dan durasi rata-rata. Manajer dapat memberikan dan mencabut izin baca laporan per akun. Tes terarah Retail lulus **6 tes / 125 asersi**. G06 masih IN PROGRESS. Perbandingan periode, rincian bottleneck, integrasi histori Branding, pembuatan cabang atomik dan regresi lengkap masih perlu diselesaikan.
 
+Pembuatan KV kini dapat membuat atau mencocokkan cabang dalam transaksi task yang sama, menggunakan identitas dan penanganan konflik katalog Branding. Daftar task per toko menerapkan akses task terkini, termasuk pencabutan CC. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter "test_retail_kv_creation|test_retail_branch|FixtureRetail"` lulus **7 tes / 202 asersi**. G06 tetap IN PROGRESS. Selanjutnya perkuat retry dan validasi status/file, lengkapi perbandingan laporan dan bottleneck, integrasi notifikasi, lalu regresi goal.
+
 Deferred pasca-M1: full MySQL acceptance, staging/provider resmi, security/performance lanjutan, backup/restore, production readiness. Blocker fungsional yang benar-benar belum teratasi tetap tercatat dan menahan goal terkait.
 
 ## Baseline Codex Cloud

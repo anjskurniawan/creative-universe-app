@@ -253,6 +253,7 @@ Route::prefix('api/portal/retail')->middleware(RequireDevelopmentAdmin::class.':
     ->controller(PortalRetailKvController::class)->group(function () {
         Route::get('performance', 'performance');
         Route::put('performance-access/{account}', 'reportAccess')->whereNumber('account');
+        Route::get('stores/{store}/tasks', 'storeTasks')->whereNumber('store');
     });
 
 // Fixture routes retain their separate testing-only gate.

@@ -103,43 +103,49 @@ final class PortalRetailStoreController
         return $this->sessions->transaction($request, function (array $current) use ($request): JsonResponse {
             $actor = $this->manager($current);
             $data = $request->validate($this->rules() + ['key' => ['required', 'uuid'], 'confirm_distinct' => ['sometimes', 'required', 'boolean']]);
-            $branch = $this->fields($data);
-            $identity = $this->identity($branch);
-            $key = strtolower($data['key']);
-            $table = DB::table('retail_stores');
-            $fingerprint = hash('sha256', json_encode($branch, JSON_THROW_ON_ERROR));
-            $keys = DB::table('retail_store_create_keys');
-            $replay = (clone $keys)->where('create_key', $key)->lockForUpdate()->first();
-            if ($replay !== null) {
-                abort_unless(hash_equals($replay->fingerprint, $fingerprint), 409);
 
-                return $this->result($replay->retail_store_id);
-            }
-            $matches = $this->matches($identity)->lockForUpdate()->get();
-            if ($matches->count() === 1 && $this->sameBranch($matches->first(), $identity)) {
-                $id = $matches->first()->id;
-                $keys->insert(['create_key' => $key, 'retail_store_id' => $id, 'fingerprint' => $fingerprint]);
-
-                return $this->result($id);
-            }
-            if ($matches->isNotEmpty()) {
-                $columns = array_flip(self::PROFILE);
-
-                return $this->conflict($matches->map(fn (object $candidate) => array_intersect_key((array) $candidate, $columns))->all());
-            }
-            $sameName = (clone $table)->where('name_key', $identity['name_key'])->orderBy('id')->limit(25)->lockForUpdate()->get(self::PROFILE);
-            if ($sameName->isNotEmpty() && ! ($data['confirm_distinct'] ?? false)) {
-                return $this->conflict($sameName->all());
-            }
-            $at = now();
-            $id = $table->insertGetId($branch + $identity + [
-                'code' => (string) Str::uuid(), 'created_at' => $at, 'updated_at' => $at,
-            ]);
-            $keys->insert(['create_key' => $key, 'retail_store_id' => $id, 'fingerprint' => $fingerprint]);
-            $this->event($id, 1, $actor, null, $branch, null);
-
-            return $this->result($id, 201);
+            return $this->createBranch($data, $actor);
         });
+    }
+
+    public function createBranch(array $data, int $actor): JsonResponse
+    {
+        $branch = $this->fields($data);
+        $identity = $this->identity($branch);
+        $key = strtolower($data['key']);
+        $table = DB::table('retail_stores');
+        $fingerprint = hash('sha256', json_encode($branch, JSON_THROW_ON_ERROR));
+        $keys = DB::table('retail_store_create_keys');
+        $replay = (clone $keys)->where('create_key', $key)->lockForUpdate()->first();
+        if ($replay !== null) {
+            abort_unless(hash_equals($replay->fingerprint, $fingerprint), 409);
+
+            return $this->result($replay->retail_store_id);
+        }
+        $matches = $this->matches($identity)->lockForUpdate()->get();
+        if ($matches->count() === 1 && $this->sameBranch($matches->first(), $identity)) {
+            $id = $matches->first()->id;
+            $keys->insert(['create_key' => $key, 'retail_store_id' => $id, 'fingerprint' => $fingerprint]);
+
+            return $this->result($id);
+        }
+        if ($matches->isNotEmpty()) {
+            $columns = array_flip(self::PROFILE);
+
+            return $this->conflict($matches->map(fn (object $candidate) => array_intersect_key((array) $candidate, $columns))->all());
+        }
+        $sameName = (clone $table)->where('name_key', $identity['name_key'])->orderBy('id')->limit(25)->lockForUpdate()->get(self::PROFILE);
+        if ($sameName->isNotEmpty() && ! ($data['confirm_distinct'] ?? false)) {
+            return $this->conflict($sameName->all());
+        }
+        $at = now();
+        $id = $table->insertGetId($branch + $identity + [
+            'code' => (string) Str::uuid(), 'created_at' => $at, 'updated_at' => $at,
+        ]);
+        $keys->insert(['create_key' => $key, 'retail_store_id' => $id, 'fingerprint' => $fingerprint]);
+        $this->event($id, 1, $actor, null, $branch, null);
+
+        return $this->result($id, 201);
     }
 
     public function update(Request $request, int $store): JsonResponse
