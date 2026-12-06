@@ -52,6 +52,8 @@ Retry unggahan dengan kunci yang sama kini memeriksa isi file yang tersimpan seb
 
 Pada checkpoint `5a7ab92`, regresi penuh SQLite `vendor/bin/phpunit --do-not-cache-result` lulus **121 tes / 2.605 asersi** pada PHP 8.5.13. Nama file KV kini divalidasi terhadap kapasitas kolom dan karakter kontrol sebelum disimpan. Tes terarah Retail setelah perubahan lulus **8 tes / 228 asersi**. G06 tetap IN PROGRESS sambil memeriksa batas file development, transisi dan integrasi. Kebijakan resmi OD-08/13 serta validasi provider tetap dicatat sebagai keputusan terpisah.
 
+Leader dapat mengunggah bukti pengiriman eksternal pada task KV, termasuk setelah status Kirim Email. File mengikuti akses task dan retry idempoten yang ada. Tes terarah Retail lulus **8 tes / 234 asersi**. G06 tetap IN PROGRESS.
+
 Deferred pasca-M1: full MySQL acceptance, staging/provider resmi, security/performance lanjutan, backup/restore, production readiness. Blocker fungsional yang benar-benar belum teratasi tetap tercatat dan menahan goal terkait.
 
 ## Baseline Codex Cloud

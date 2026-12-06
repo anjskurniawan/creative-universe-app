@@ -1290,6 +1290,11 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('manager', 'POST', "$root/$task/status", [
             'key' => (string) Str::uuid(), 'status' => 'sent', 'file_id' => $replacement, 'occurred_at' => now()->toDateTimeString(),
         ])->assertOk();
+        $proof = ['key' => (string) Str::uuid(), 'kind' => 'proof', 'file' => UploadedFile::fake()->createWithContent('proof.txt', 'sent externally')];
+        $this->requestFrom('designer', 'POST', "$root/$task/files", $proof)->assertForbidden();
+        $proofId = $this->requestFrom('manager', 'POST', "$root/$task/files", $proof)->assertCreated()->json('id');
+        $this->requestFrom('manager', 'POST', "$root/$task/files", $proof)->assertOk()->assertJsonPath('id', $proofId);
+        $this->requestFrom('designer', 'GET', "$root/$task/files/$proofId")->assertOk()->assertSee('sent externally');
         $report = '/api/portal/retail/performance?from=2000-01-01&to=2099-12-31';
         $this->requestFrom('cc', 'GET', $report)->assertForbidden();
         $this->requestFrom('manager', 'PUT', "/api/portal/retail/performance-access/$cc", ['granted' => true])->assertNoContent();

@@ -52,11 +52,16 @@ final class PortalRetailKvController
         return $this->sessions->transaction($request, function (array $current) use ($request, $task): JsonResponse {
             $row = $this->visible($current)->where('id', $task)->lockForUpdate()->first();
             abort_if($row === null, 404);
-            $data = $request->validate(['key' => ['required', 'uuid'], 'kind' => ['required', 'in:support,draft,design'], 'file' => ['required', 'file']]);
+            $data = $request->validate(['key' => ['required', 'uuid'], 'kind' => ['required', 'in:support,draft,design,proof'], 'file' => ['required', 'file']]);
             $actor = $current['user']->id;
             $manager = $current['role'] === 'manager';
             $assigned = DB::table('retail_kv_people')->where(['task_id' => $task, 'user_id' => $actor, 'role' => 'designer'])->exists();
-            abort_unless($data['kind'] === 'support' ? $manager : $assigned && $current['role'] === 'creative_designer', 403);
+            $canUpload = match ($data['kind']) {
+                'support' => $manager,
+                'proof' => in_array($current['role'], PortalSession::CREATIVE_LEADERS, true),
+                default => $assigned && $current['role'] === 'creative_designer',
+            };
+            abort_unless($canUpload, 403);
             $file = $data['file'];
             $name = $file->getClientOriginalName();
             abort_if($name === '' || mb_strlen($name) > 255 || preg_match('/[\x00-\x1f\x7f]/', $name), 422, 'The file name is invalid.');
@@ -73,7 +78,7 @@ final class PortalRetailKvController
 
                 return response()->json(['id' => $existing->id, 'version' => $existing->version]);
             }
-            abort_if(in_array($row->status, ['sent', 'cancelled'], true), 409);
+            abort_if($row->status === 'cancelled' || ($row->status === 'sent' && $data['kind'] !== 'proof'), 409);
             abort_if($data['kind'] === 'draft' && $row->status !== 'pending', 409);
             abort_if($data['kind'] === 'design' && ! in_array($row->status, ['designing', 'design_approved'], true), 409);
             $last = DB::table('retail_kv_files')->where(['task_id' => $task, 'kind' => $data['kind']])->orderByDesc('version')->lockForUpdate()->value('version');
