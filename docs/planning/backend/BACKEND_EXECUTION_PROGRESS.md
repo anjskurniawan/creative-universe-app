@@ -98,6 +98,8 @@ Activity Log menerima pilihan sumber accounts/access/authentication/support dan 
 
 Admin dapat menjalankan pemeriksaan SELECT 1 database dan membaca snapshot privat lokal berisi hasil, waktu, pelaku serta keberhasilan terakhir. Snapshot tidak menyimpan exception/kredensial. Doran, scheduler, backup dan restore tetap not_checked tanpa klaim verifikasi. Referensi MAIN-03 dan Dashboard Admin. Pint serta tes endpoint health/Admin lulus **1 tes / 43 asersi** pada PHP 8.5.13. Pemeriksaan terjadwal, histori lengkap dan indikator stale masih terbuka. G02 tetap **IN PROGRESS**.
 
+Perintah portal:check-database memakai pemeriksa yang sama dan dijadwalkan setiap lima menit tanpa overlap, hanya pada Portal development local SQLite yang opt-in. Perintah teruji sehat dan ditolak ketika Portal nonaktif. Scheduler belum diklaim berjalan pada hosting. Referensi MAIN-03 dan Dashboard Admin. Pint dan tes health/Admin lulus **1 tes / 45 asersi** pada PHP 8.5.13. G02 tetap **IN PROGRESS**.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.

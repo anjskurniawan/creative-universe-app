@@ -3,6 +3,7 @@
 use App\Http\Middleware\RequireDevelopmentAdmin;
 use App\Services\DevelopmentAdminIdentity;
 use App\Services\Notifications\PortalNotificationDelivery;
+use App\Services\Portal\PortalDatabaseHealth;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -95,3 +96,18 @@ Artisan::command('portal:deliver-notification-signals', function (PortalNotifica
 
 Schedule::command('portal:deliver-notification-signals')->everyMinute()->withoutOverlapping()
     ->when(PortalNotificationDelivery::enabled(...));
+
+Artisan::command('portal:check-database', function (PortalDatabaseHealth $health) {
+    if (! RequireDevelopmentAdmin::enabled() || config('app.development_portal') !== true) {
+        $this->error('Portal development health checks are disabled.');
+
+        return 1;
+    }
+    $result = $health->check(null);
+    $this->info('Database status: '.$result['status'].'.');
+
+    return $result['status'] === 'healthy' ? 0 : 1;
+})->purpose('Check the database only in opted-in Portal development');
+
+Schedule::command('portal:check-database')->everyFiveMinutes()->withoutOverlapping()
+    ->when(fn () => RequireDevelopmentAdmin::enabled() && config('app.development_portal') === true);

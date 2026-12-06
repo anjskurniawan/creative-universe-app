@@ -484,6 +484,10 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('admin', 'POST', '/api/portal/operations/database-health')->assertOk()->assertJsonPath('database.status', 'healthy');
         $this->requestFrom('admin', 'GET', '/api/portal/operations/database-health')->assertOk()->assertJsonPath('database.status', 'healthy')->assertJsonPath('doran.status', 'not_checked');
         $this->requestFrom('member', 'POST', '/api/portal/operations/database-health')->assertForbidden();
+        $this->artisan('portal:check-database')->expectsOutput('Database status: healthy.')->assertSuccessful();
+        config(['app.development_portal' => false]);
+        $this->artisan('portal:check-database')->assertFailed();
+        config(['app.development_portal' => true]);
         $this->requestFrom('admin', 'GET', "/api/portal/operations/activity?source=authentication&target_id=$id&action=dev_password_reset")->assertOk()
             ->assertJsonPath('total', 1)->assertJsonPath('data.0.source', 'authentication')->assertJsonPath('data.0.actor_id', null);
     }
