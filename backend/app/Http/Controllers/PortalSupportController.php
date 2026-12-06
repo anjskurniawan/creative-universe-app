@@ -93,4 +93,29 @@ final class PortalSupportController
     {
         return in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true);
     }
+
+    public function claim(Request $request, int $ticket): JsonResponse
+    {
+        return $this->sessions->transaction($request, function (array $current) use ($ticket): JsonResponse {
+            abort_unless($current['state'] === 'completed' && $this->staff($current), 403);
+            $row = DB::table('support_tickets')->where('id', $ticket)->lockForUpdate()->first();
+            abort_if($row === null, 404);
+            $actor = $current['user']->id;
+            abort_if($row->reporter_user_id === $actor, 403);
+            if ($row->assignee_user_id !== null) {
+                abort_unless($row->assignee_user_id === $actor, 409);
+
+                return response()->json(['conversation_id' => $row->conversation_id]);
+            }
+            abort_unless($row->status === 'open', 409);
+            $conversation = DB::table('conversations')->insertGetId(['type' => 'support', 'created_at' => now(), 'last_activity_at' => now()]);
+            foreach ([$actor, $row->reporter_user_id] as $user) {
+                DB::table('conversation_members')->insert(['conversation_id' => $conversation, 'user_id' => $user]);
+            }
+            DB::table('support_tickets')->where('id', $ticket)->update(['assignee_user_id' => $actor, 'conversation_id' => $conversation, 'status' => 'processing', 'updated_at' => now()]);
+            DB::table('support_events')->insert(['ticket_id' => $ticket, 'actor_id' => $actor, 'status' => 'processing', 'created_at' => now()]);
+
+            return response()->json(['conversation_id' => $conversation], 201);
+        });
+    }
 }

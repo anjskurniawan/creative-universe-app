@@ -64,6 +64,8 @@ Intake dan daftar tiket milik pelapor tersedia melalui sesi Portal yang onboardi
 
 Detail tiket biasa dan antrean bersama Admin/Manajer/SPV tersedia, dengan filter status/pencarian nomor atau ringkasan. Pelapor hanya melihat detail miliknya; catatan internal disembunyikan dan akun lain menerima 404. Referensi MAIN-02/03 dan Help and Support. Pint serta tes intake/detail/antrean lulus **1 tes / 25 asersi** pada PHP 8.5.13. Berikutnya pengambilan atomik dengan percakapan operasional dan transisi status. G02 tetap **IN PROGRESS**.
 
+Pengambilan tiket biasa oleh petugas selain pelapor membuat penugasan, satu percakapan support operasional dan histori dalam transaksi yang sama. Retry petugas yang sama membaca percakapan tersimpan. Akses Messages mengikuti pelapor dan penanggung jawab dengan role terkini. Pint dan tes tiket/direct messages lulus **2 tes / 81 asersi** pada PHP 8.5.13. Referensi MAIN-02/03 dan Help and Support. Selanjutnya cabang kegagalan transaksi, konflik petugas, status serta notifikasi tiket. G02 tetap **IN PROGRESS**.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.

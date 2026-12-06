@@ -60,6 +60,9 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('other', 'GET', "$root/$id")->assertNotFound();
         $this->requestFrom('member', 'GET', $root)->assertOk()->assertJsonPath('data.0.id', $id);
         $this->assertDatabaseCount('support_events', 1);
+        $conversation = $this->requestFrom('admin', 'POST', "$root/$id/claim")->assertCreated()->json('conversation_id');
+        $this->requestFrom('admin', 'POST', "$root/$id/claim")->assertOk()->assertJsonPath('conversation_id', $conversation);
+        $this->requestFrom('member', 'POST', "/api/portal/messages/conversations/$conversation/messages", ['client_send_id' => (string) Str::uuid(), 'body' => 'Synthetic reply'])->assertCreated();
         $this->assertDatabaseCount('fixture_support_tickets', 0);
     }
 

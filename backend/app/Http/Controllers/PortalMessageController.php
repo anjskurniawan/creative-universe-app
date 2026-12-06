@@ -169,6 +169,10 @@ final class PortalMessageController
         $role = $this->accounts->activeAccounts()->where('users.id', $recipient->user_id)->value('user_roles.role');
         if ($type === 'design') {
             abort_unless($role !== null && ($actor === $assignment->designer_id || in_array($role, PortalDesignRequestAccess::DESIGNER_ROLES, true)), 403);
+        } elseif ($type === 'support') {
+            $ticket = DB::table('support_tickets')->where('conversation_id', $conversation)->first();
+            abort_unless($ticket !== null && $ticket->status !== 'resolved' && $role !== null, 403);
+            abort_unless($actor === $ticket->assignee_user_id || in_array($role, ['admin', ...PortalSession::CREATIVE_LEADERS], true), 403);
         } else {
             abort_unless($this->access->writable($current['role'], $role), 403);
         }

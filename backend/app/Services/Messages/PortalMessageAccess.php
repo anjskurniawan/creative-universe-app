@@ -27,7 +27,16 @@ final class PortalMessageAccess
         $actor = $this->actor($current);
 
         return $query->where(function (Builder $group) use ($actor, $current): void {
-            $group->where('conversations.type', 'direct')->orWhere(function (Builder $design) use ($actor, $current): void {
+            $group->where('conversations.type', 'direct')->orWhere(function (Builder $support) use ($actor, $current): void {
+                $support->where('conversations.type', 'support')->whereExists(DB::table('support_tickets')
+                    ->whereColumn('support_tickets.conversation_id', 'conversations.id')
+                    ->where(function (Builder $participants) use ($actor, $current): void {
+                        $participants->where('reporter_user_id', $actor);
+                        if (in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true)) {
+                            $participants->orWhere('assignee_user_id', $actor);
+                        }
+                    }));
+            })->orWhere(function (Builder $design) use ($actor, $current): void {
                 $design->where('conversations.type', 'design')->whereExists($this->designAssignments()
                     ->whereColumn('requests.conversation_id', 'conversations.id')
                     ->where(function (Builder $participants) use ($actor, $current): void {
