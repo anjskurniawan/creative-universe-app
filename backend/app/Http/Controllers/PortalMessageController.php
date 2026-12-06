@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 final class PortalMessageController
 {
@@ -99,26 +100,52 @@ final class PortalMessageController
             $actor = $this->access->actor($current);
             $member = $this->access->member($current, $conversation);
             abort_if($member === null, 404);
-            $rules = ['client_send_id' => ['required', 'uuid'], 'body' => ['required', 'string', 'max:10000']];
+            $rules = ['client_send_id' => ['required', 'uuid'], 'body' => ['required_without:attachment', 'nullable', 'string', 'max:10000'],
+                'attachment' => ['sometimes', 'required', 'file', 'max:20480', 'mimes:jpg,jpeg,png,webp,pdf,txt,doc,docx,xls,xlsx,mp4,mov,mp3,wav,ogg,webm']];
             if (array_diff_key($request->all(), $rules) !== []) {
                 throw ValidationException::withMessages(['message' => 'Send only a text message and its client ID.']);
             }
             $input = $request->validate($rules);
+            $input['body'] = $input['body'] ?? '';
+            $file = $input['attachment'] ?? null;
+            $filename = $file?->getClientOriginalName();
+            $bytes = $file === null ? null : file_get_contents($file->getRealPath());
+            abort_if($file !== null && ($bytes === false || $bytes === '' || mb_strlen($filename) > 255 || preg_match('/[\x00-\x1f\x7f]/', $filename)), 422);
             $key = ['conversation_id' => $conversation, 'sender_id' => $actor, 'client_send_id' => strtolower($input['client_send_id'])];
             $existing = DB::table('messages')->where($key)->first(['id', 'body']);
             if ($existing !== null) {
                 abort_unless($existing->body === $input['body'], 409);
+                $stored = DB::table('message_files')->where('message_id', $existing->id)->first();
+                abort_unless($file === null ? $stored === null : $stored !== null && $stored->filename === $filename
+                    && hash_equals($stored->content_hash, hash('sha256', $bytes)) && base64_decode($stored->encoded_contents, true) === $bytes, 409);
 
                 return response()->json(['id' => $existing->id]);
             }
             $recipient = $this->recipient($current, $conversation, $member->type);
             $id = DB::table('messages')->insertGetId($key + ['body' => $input['body'], 'created_at' => now()]);
+            if ($file !== null) {
+                DB::table('message_files')->insert(['message_id' => $id, 'filename' => $filename, 'content_hash' => hash('sha256', $bytes), 'encoded_contents' => base64_encode($bytes)]);
+            }
             DB::table('conversations')->where('id', $conversation)->update(['last_activity_at' => now()]);
             DB::table('conversation_members')->where('conversation_id', $conversation)->update(['archived_at' => null]);
             $this->notifications->message($id, $conversation, $recipient->user_id, $recipient->muted_at === null, $member->type);
 
             return response()->json(['id' => $id], 201);
         });
+    }
+
+    public function attachment(Request $request, int $conversation, int $message): Response
+    {
+        $current = $this->sessions->current($request);
+        abort_unless($this->access->canRead($current, $conversation), 404);
+        abort_unless(DB::table('messages')->where(['id' => $message, 'conversation_id' => $conversation])->exists(), 404);
+        $file = DB::table('message_files')->where('message_id', $message)->first();
+        abort_if($file === null, 404);
+        $bytes = base64_decode($file->encoded_contents, true);
+        abort_unless($bytes !== false && hash_equals($file->content_hash, hash('sha256', $bytes)), 500);
+
+        return response($bytes, 200, ['Content-Type' => 'application/octet-stream', 'X-Content-Type-Options' => 'nosniff',
+            'Content-Disposition' => HeaderUtils::makeDisposition('attachment', $file->filename, 'attachment')]);
     }
 
     public function checkpoint(Request $request, int $conversation): Response

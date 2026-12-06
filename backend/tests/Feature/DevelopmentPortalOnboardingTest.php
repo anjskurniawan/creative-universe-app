@@ -93,6 +93,10 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('admin', 'POST', "$root/$id/assignment", $assignment)->assertOk();
         $this->requestFrom('admin', 'GET', "/api/portal/messages/conversations/$conversation/messages")->assertNotFound();
         $this->requestFrom('support', 'POST', "/api/portal/messages/conversations/$conversation/messages", ['client_send_id' => (string) Str::uuid(), 'body' => 'Reopened'])->assertCreated();
+        $upload = ['client_send_id' => (string) Str::uuid(), 'attachment' => UploadedFile::fake()->createWithContent('evidence.txt', 'Chat evidence')];
+        $message = $this->requestFrom('support', 'POST', "/api/portal/messages/conversations/$conversation/messages", $upload)->assertCreated()->json('id');
+        $this->assertSame('Chat evidence', $this->requestFrom('member', 'GET', "/api/portal/messages/conversations/$conversation/messages/$message/attachment")->assertOk()->getContent());
+        $this->requestFrom('admin', 'GET', "/api/portal/messages/conversations/$conversation/messages/$message/attachment")->assertNotFound();
         $handoff = ['key' => (string) Str::uuid(), 'reason' => 'Need assistance', 'summary' => 'Synthetic handoff summary'];
         $event = $this->requestFrom('support', 'POST', "$root/$id/handoff-request", $handoff)->assertCreated()->json('id');
         $this->requestFrom('support', 'POST', "$root/$id/handoff-request", $handoff)->assertOk()->assertJsonPath('id', $event);
