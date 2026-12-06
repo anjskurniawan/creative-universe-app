@@ -202,7 +202,21 @@ final class PortalRetailKvController
         $current = $this->sessions->current($request);
         abort_unless($current['state'] === 'completed' && (in_array($current['role'], PortalSession::CREATIVE_LEADERS, true)
             || $this->accounts->activePermission($current['user']->id, self::REPORT_PERMISSION)->exists()), 403);
-        $period = $request->validate(['from' => ['required', 'date_format:Y-m-d'], 'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from']]);
+        $input = $request->validate([
+            'from' => ['required', 'date_format:Y-m-d'], 'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'compare_from' => ['required_with:compare_to', 'date_format:Y-m-d'],
+            'compare_to' => ['required_with:compare_from', 'date_format:Y-m-d', 'after_or_equal:compare_from'],
+        ]);
+        $report = $this->performancePeriod(['from' => $input['from'], 'to' => $input['to']]);
+        if (isset($input['compare_from'], $input['compare_to'])) {
+            $report['comparison'] = $this->performancePeriod(['from' => $input['compare_from'], 'to' => $input['compare_to']]);
+        }
+
+        return response()->json($report);
+    }
+
+    private function performancePeriod(array $period): array
+    {
         $from = CarbonImmutable::parse($period['from'], 'Asia/Jakarta')->startOfDay()->utc();
         $until = CarbonImmutable::parse($period['to'], 'Asia/Jakarta')->addDay()->startOfDay()->utc();
         $tasks = DB::table('retail_kv_tasks')->where('created_at', '>=', $from)->where('created_at', '<', $until)->get();
@@ -239,13 +253,13 @@ final class PortalRetailKvController
             return ['task_ids' => $rows->pluck('id')->values(), 'average_wait_seconds' => $durations->avg()];
         });
 
-        return response()->json($totals + [
+        return $totals + [
             'period' => $period, 'total' => $tasks->count(), 'statuses' => (object) $statuses->all(),
             'cancelled' => $statuses->get('cancelled', 0),
             'completion_ratio' => $tasks->isEmpty() ? null : $statuses->get('sent', 0) / $tasks->count(),
             'average_completion_seconds' => $durations === [] ? null : array_sum($durations) / count($durations),
             'active_queue' => (object) $queue->all(), 'waiting_by_status' => (object) $waiting->all(),
-        ]);
+        ];
     }
 
     public function store(Request $request): JsonResponse

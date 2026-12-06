@@ -1282,6 +1282,10 @@ class DevelopmentPortalOnboardingTest extends TestCase
         DB::table('retail_kv_tasks')->where('id', $task)->update(['created_at' => '2026-12-05 18:00:00', 'sent_at' => '2026-12-06 17:30:00', 'deadline' => '2026-12-06']);
         $this->requestFrom('cc', 'GET', '/api/portal/retail/performance?from=2026-12-06&to=2026-12-06')->assertOk()
             ->assertJsonPath('sent_late', 1);
+        $this->requestFrom('cc', 'GET', '/api/portal/retail/performance?from=2026-12-06&to=2026-12-06&compare_from=2026-11-01&compare_to=2026-11-30')
+            ->assertOk()->assertJsonPath('comparison.period.from', '2026-11-01')->assertJsonPath('comparison.total', 0)
+            ->assertJsonPath('comparison.average_completion_seconds', null);
+        $this->requestFrom('cc', 'GET', '/api/portal/retail/performance?from=2026-12-06&to=2026-12-06&compare_from=2026-11-01')->assertUnprocessable();
         $this->requestFrom('manager', 'PUT', "/api/portal/retail/performance-access/$cc", ['granted' => false])->assertNoContent();
         $this->requestFrom('cc', 'GET', $report)->assertForbidden();
         $this->assertDatabaseCount('retail_kv_tasks', 2);
