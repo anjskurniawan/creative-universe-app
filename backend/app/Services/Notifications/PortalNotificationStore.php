@@ -28,6 +28,10 @@ final class PortalNotificationStore
 
     public const DESIGN_OUTPUT_DECIDED = 'design_output_decided';
 
+    public const DESIGN_CANCELLED = 'design_cancelled';
+
+    public const DESIGN_CANCELLATION_REJECTED = 'design_cancellation_rejected';
+
     public function __construct(private PortalAccountAccess $access) {}
 
     public function applicationSubmitted(int $applicant): void
@@ -54,9 +58,9 @@ final class PortalNotificationStore
         $this->publish("$type-message:$message", $event, (string) $conversation, [$recipient], $signal);
     }
 
-    public function designEvent(int $design, int $version, string $type, int $recipient): void
+    public function designEvent(int $design, int $version, string $type, int|array $recipients): void
     {
-        $this->publish("design:$design:$version:$type", $type, (string) $design, [$recipient]);
+        $this->publish("design:$design:$version:$type", $type, (string) $design, (array) $recipients);
     }
 
     private function publish(string $key, string $type, string $target, array $recipients, bool $signal = true): void

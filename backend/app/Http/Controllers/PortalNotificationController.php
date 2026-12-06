@@ -74,7 +74,8 @@ final class PortalNotificationController
                 PortalNotificationStore::DIRECT_MESSAGE, PortalNotificationStore::DESIGN_MESSAGE => $this->messages->member($current, (int) $item->target) !== null
                     ? route('portal.messages.history', ['conversation' => $item->target], false) : null,
                 PortalNotificationStore::DESIGN_BRIEF_READY, PortalNotificationStore::DESIGN_BRIEF_RETURNED, PortalNotificationStore::DESIGN_BRIEF_ACCEPTED,
-                PortalNotificationStore::DESIGN_OUTPUT_READY, PortalNotificationStore::DESIGN_OUTPUT_DECIDED => $this->design
+                PortalNotificationStore::DESIGN_OUTPUT_READY, PortalNotificationStore::DESIGN_OUTPUT_DECIDED,
+                PortalNotificationStore::DESIGN_CANCELLED, PortalNotificationStore::DESIGN_CANCELLATION_REJECTED => $this->design
                     ->visible($current)->where('requests.id', $item->target)->exists()
                     ? route('portal.design.requests.show', ['design' => $item->target], false) : null,
                 default => null,

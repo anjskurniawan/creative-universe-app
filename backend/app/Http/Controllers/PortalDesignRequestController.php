@@ -28,7 +28,7 @@ final class PortalDesignRequestController
     public function index(Request $request): JsonResponse
     {
         $current = $this->sessions->current($request);
-        $status = $request->validate(['status' => ['sometimes', 'required', 'in:pending,returned,queued,working,paused,spv_review,spv_revision,orderer_review,minor_estimate,minor_queued,replacement,handoff,completed']])['status'] ?? null;
+        $status = $request->validate(['status' => ['sometimes', 'required', 'in:pending,returned,queued,working,paused,spv_review,spv_revision,orderer_review,minor_estimate,minor_queued,replacement,handoff,completed,cancelled']])['status'] ?? null;
         $list = $this->withBrief($this->access->visible($current))
             ->when($status !== null, fn (Builder $query) => $query->where('requests.status', $status))
             ->orderByDesc('requests.id')->paginate(25, ['requests.id', 'requests.status', 'requests.designer_id', 'briefs.title', 'requests.target_date']);

@@ -18,6 +18,7 @@ use App\Http\Controllers\FixtureOperationsController;
 use App\Http\Controllers\FixturePhotoController;
 use App\Http\Controllers\FixtureSupportController;
 use App\Http\Controllers\FixtureVideoController;
+use App\Http\Controllers\PortalDesignCancellationController;
 use App\Http\Controllers\PortalDesignDraftController;
 use App\Http\Controllers\PortalDesignPauseController;
 use App\Http\Controllers\PortalDesignReplacementController;
@@ -172,6 +173,14 @@ Route::prefix('api/portal/odcs/design')->middleware(RequireDevelopmentAdmin::cla
         Route::post('requests/{design}/pause-requests', 'requestPause')->whereNumber('design');
         Route::post('requests/{design}/pause', 'pause')->whereNumber('design');
         Route::post('requests/{design}/pause-requests/{pause}/decision', 'decide')->whereNumber(['design', 'pause']);
+    });
+
+Route::prefix('api/portal/odcs/design')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalDesignCancellationController::class)->group(function () {
+        Route::get('cancellations', 'index');
+        Route::post('requests/{design}/cancellations', 'requestCancellation')->whereNumber('design');
+        Route::post('requests/{design}/cancel', 'cancel')->whereNumber('design');
+        Route::post('requests/{design}/cancellations/{cancellation}/decision', 'decide')->whereNumber(['design', 'cancellation']);
     });
 
 // Fixture routes retain their separate testing-only gate.

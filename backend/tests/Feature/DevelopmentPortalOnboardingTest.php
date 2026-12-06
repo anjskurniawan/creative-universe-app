@@ -783,6 +783,7 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('owner', 'GET', $task)->assertOk()->assertJsonPath('status', 'replacement');
 
         $second = $this->requestFrom('designer', 'POST', "$task/replacements", ['key' => (string) Str::uuid()] + $proposal)->assertCreated()->json('id');
+        $cancellation = $this->requestFrom('owner', 'POST', "$task/cancellations", ['key' => (string) Str::uuid()])->assertCreated()->json('id');
         $decision = ['decision' => 'approved'];
         config(['app.development_design_calendar.categories' => []]);
         $this->requestFrom('spv', 'POST', "$task/replacements/$second/decision", $decision)->assertUnprocessable();
@@ -802,6 +803,7 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseHas('design_request_briefs', ['design_request_id' => $replacement, 'version' => 1, 'author_id' => $designer]);
         $this->assertDatabaseCount('design_requests', 2);
         $this->assertDatabaseCount('design_orderer_reviews', 1);
+        $this->assertDatabaseHas('design_cancellations', ['id' => $cancellation, 'status' => 'superseded']);
     }
 
     public function test_design_manual_pauses_are_supervised_and_bound_to_the_active_work_session(): void
@@ -859,6 +861,69 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('designer', 'POST', "$task/outputs", ['key' => (string) Str::uuid(), 'output' => 'Synthetic output'])->assertCreated();
         $this->requestFrom('spv', 'POST', "$task/pause-requests/$pending/decision", ['decision' => 'approved'])->assertConflict();
         $this->requestFrom('designer', 'GET', "$task/timing")->assertOk()->assertJsonPath('status', 'spv_review')->assertJsonPath('sla_due_at', $sla);
+    }
+
+    public function test_design_cancellations_release_capacity_only_when_effective(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-04 08:00:00 Asia/Jakarta'));
+        $designer = $this->setUpDesignReviewTeam();
+        config(['app.development_design_calendar' => [
+            'holidays' => [],
+            'categories' => [
+                'long' => ['quadrant' => 2, 'minutes' => 420, 'revisions' => 1, 'designers' => [$designer]],
+                'short' => ['quadrant' => 2, 'minutes' => 120, 'revisions' => 1, 'designers' => [$designer]],
+            ],
+        ]]);
+        $root = '/api/portal/odcs/design';
+        $draft = function (string $category) use ($root, $designer): int {
+            return $this->requestFrom('owner', 'POST', "$root/drafts", [
+                'key' => (string) Str::uuid(), 'designer_id' => $designer, 'category_code' => $category,
+                'title' => 'Cancellation test', 'brief' => 'Synthetic cancellation brief', 'mode' => 'auto',
+            ])->assertCreated()->json('id');
+        };
+        $submit = function (int $draft) use ($root): string {
+            $id = $this->requestFrom('owner', 'POST', "$root/drafts/$draft/submit", ['revision' => 1])->assertCreated()->json('id');
+
+            return "$root/requests/$id";
+        };
+        $pending = $submit($draft('long'));
+        $probe = $draft('short');
+        $this->requestFrom('owner', 'GET', "$root/drafts/$probe/estimate")->assertOk()->assertJsonPath('earliest_date', '2026-12-05');
+        $payload = ['key' => (string) Str::uuid(), 'reason' => 'No longer needed'];
+        $this->requestFrom('designer', 'POST', "$pending/cancellations", $payload)->assertNotFound();
+        $first = $this->requestFrom('owner', 'POST', "$pending/cancellations", $payload)->assertCreated()->assertJsonPath('status', 'approved')->json('id');
+        $this->requestFrom('owner', 'POST', "$pending/cancellations", $payload)->assertOk()->assertJsonPath('id', $first);
+        $this->requestFrom('designer', 'POST', "$pending/acc")->assertConflict();
+        $this->requestFrom('owner', 'GET', "$root/drafts/$probe/estimate")->assertOk()->assertJsonPath('earliest_date', '2026-12-04');
+
+        $working = $submit($draft('long'));
+        $design = (int) basename($working);
+        $this->requestFrom('designer', 'POST', "$working/acc")->assertOk();
+        $this->requestFrom('designer', 'POST', "$working/start")->assertOk();
+        $request = $this->requestFrom('owner', 'POST', "$working/cancellations", $payload)->assertCreated()->assertJsonPath('status', 'pending')->json('id');
+        $this->requestFrom('owner', 'GET', "$root/drafts/$probe/estimate")->assertOk()->assertJsonPath('earliest_date', '2026-12-05');
+        $this->requestFrom('spv', 'GET', "$root/cancellations?status=pending")->assertOk()->assertJsonPath('data.0.id', $request);
+        $this->requestFrom('admin', 'POST', "$working/cancellations/$request/decision", ['decision' => 'approved'])->assertForbidden();
+        $this->requestFrom('spv', 'POST', "$working/cancellations/$request/decision", ['decision' => 'rejected', 'reason' => 'Work still required'])->assertOk();
+        $this->requestFrom('designer', 'GET', "$working/timing")->assertOk()->assertJsonPath('status', 'working')->assertJsonPath('work_sessions.data.0.ended_at', null);
+        $request = $this->requestFrom('owner', 'POST', "$working/cancellations", ['key' => (string) Str::uuid()] + $payload)->assertCreated()->json('id');
+        $this->travel(30)->minutes();
+        $this->requestFrom('spv', 'POST', "$working/cancellations/$request/decision", ['decision' => 'approved'])->assertOk()->assertJsonPath('status', 'approved');
+        $this->requestFrom('spv', 'POST', "$working/cancellations/$request/decision", ['decision' => 'approved'])->assertOk();
+        $this->requestFrom('designer', 'GET', "$working/timing")->assertOk()->assertJsonPath('status', 'cancelled')
+            ->assertJsonPath('work_sessions.data.0.ended_at', '2026-12-04 01:30:00')->assertJsonPath('work_sessions.data.0.end_reason', 'task_cancelled');
+        $this->assertDatabaseHas('design_request_allocations', ['design_request_id' => $design, 'minutes' => 420]);
+        $this->requestFrom('owner', 'GET', "$root/drafts/$probe/estimate")->assertOk()->assertJsonPath('earliest_date', '2026-12-04');
+        $this->requestFrom('owner', 'GET', "$working/history")->assertOk()->assertJsonPath('data.0.kind', 'cancelled');
+
+        $queued = $submit($probe);
+        $this->requestFrom('designer', 'POST', "$queued/acc")->assertOk();
+        $request = $this->requestFrom('owner', 'POST', "$queued/cancellations", $payload)->assertCreated()->json('id');
+        $direct = ['key' => (string) Str::uuid()];
+        $this->requestFrom('spv', 'POST', "$queued/cancel", $direct)->assertCreated()->assertJsonPath('status', 'approved');
+        $this->requestFrom('spv', 'POST', "$queued/cancel", $direct)->assertOk();
+        $this->requestFrom('spv', 'POST', "$queued/cancellations/$request/decision", ['decision' => 'approved'])->assertConflict();
+        $this->assertDatabaseHas('design_cancellations', ['id' => $request, 'status' => 'superseded']);
     }
 
     private function setUpDesignReviewTeam(): int

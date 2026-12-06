@@ -28,7 +28,7 @@ final class PortalDesignReplacementController
         abort_unless($current['state'] === 'completed' && ($leader || in_array($current['role'], PortalDesignRequestAccess::DESIGNER_ROLES, true)), 403);
         $input = $request->validate([
             'design_id' => ['sometimes', 'required', 'integer', 'min:1'],
-            'status' => ['sometimes', 'required', 'in:pending,approved,rejected'],
+            'status' => ['sometimes', 'required', 'in:pending,approved,rejected,superseded'],
         ]);
         $query = DB::table('design_replacement_proposals as proposals')
             ->join('design_requests as original', 'original.id', '=', 'proposals.original_design_id')
@@ -114,6 +114,8 @@ final class PortalDesignReplacementController
                 $replacement = $this->createReplacement($row, $task->user_id);
                 $changes['replacement_design_id'] = $replacement;
                 DB::table('design_requests')->where('id', $design)->update(['status' => 'completed']);
+                DB::table('design_cancellations')->where(['design_request_id' => $design, 'status' => 'pending'])
+                    ->update(['status' => 'superseded', 'decided_at' => now()]);
                 $this->briefs->record($design, $task->brief_version, $actor, 'replaced');
             }
             $query->update($changes);
