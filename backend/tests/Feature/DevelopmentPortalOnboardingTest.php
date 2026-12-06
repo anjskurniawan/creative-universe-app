@@ -235,6 +235,8 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->approve('admin', $manager, 'manager')->assertOk();
 
         $this->requestFrom('member', 'PATCH', '/api/portal/account/department', ['department_code' => 'creative'])->assertUnprocessable();
+        $this->requestFrom('member', 'GET', '/api/portal/account/departments')->assertOk()
+            ->assertJsonCount(2, 'departments')->assertJsonMissing(['code' => 'creative'])->assertJsonMissing(['code' => 'demo-disabled']);
         $this->requestFrom('member', 'PATCH', '/api/portal/account/department', ['department_code' => 'demo-other'])->assertNoContent();
         $home = $this->requestFrom('member', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('role', 'member');
         $home->assertJsonPath('permissions', []);
@@ -256,6 +258,7 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseMissing('creative_approval_requests', ['user_id' => $member]);
         $this->requestFrom('admin', 'PUT', $grant, ['granted' => true])->assertConflict();
         $this->requestFrom('member', 'PATCH', '/api/portal/account/department', ['department_code' => 'demo-business'])->assertForbidden();
+        $this->requestFrom('member', 'GET', '/api/portal/account/departments')->assertForbidden();
 
         $this->requestFrom('manager', 'POST', $transfer, ['department_code' => 'demo-business', 'reason' => 'Synthetic return'])->assertNoContent();
         $this->requestFrom('member', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('id', $member)

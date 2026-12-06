@@ -152,6 +152,15 @@ final class PortalAccountController
         return response()->json($preferences ?? ['theme' => 'auto', 'language_code' => 'id']);
     }
 
+    public function departments(Request $request): JsonResponse
+    {
+        $current = $this->fullAccess($this->sessions->current($request));
+        abort_unless($current['role'] === 'member' && $current['provider'] === 'doran', 403);
+
+        return response()->json(['departments' => DB::table('departments')->where('is_active', true)
+            ->where('code', '!=', 'creative')->orderBy('name')->get(['code', 'name'])]);
+    }
+
     public function savePreferences(Request $request): JsonResponse
     {
         $preferences = $this->sessions->transaction($request, function (array $current) use ($request): array {

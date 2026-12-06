@@ -56,6 +56,8 @@ Cabang kegagalan audit reset Admin terverifikasi: transaksi mengembalikan hash s
 
 Koreksi nama Creative kini menerima Admin sesuai kewenangan sistem pada Guidebook; hierarki Manajer/SPV dan larangan edit mandiri tetap diuji. Referensi FND-03 serta Peran dan Hak Akses bagian profil Creative. Pint dan tes direktori/profil Creative lulus **1 tes / 70 asersi** pada PHP 8.5.13. G01 tetap **IN PROGRESS**.
 
+Pilihan divisi pada Pengaturan Akun kini dibaca melalui API sesi sendiri, khusus User Doran non-Creative, dengan hanya divisi aktif selain Creative. Setelah role berubah menjadi Creative, endpoint langsung menolak sesi yang sama. Sumber kode resmi dan otoritas pemeliharaan katalog tetap OD-05. Referensi FND-03 dan Pengelolaan Akun bagian Divisi. Pint dan tes perpindahan divisi lulus **1 tes / 46 asersi** pada PHP 8.5.13. G01 tetap **IN PROGRESS**.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.

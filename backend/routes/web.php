@@ -111,6 +111,7 @@ Route::prefix('api/portal/account')->name('portal.account.')
         Route::post('password', 'changePassword')
             ->middleware([RequireDevelopmentAdmin::class.':app.development_password_change', 'throttle:5,1,portal-password']);
         Route::get('preferences', 'preferences');
+        Route::get('departments', 'departments');
         Route::put('preferences', 'savePreferences');
         Route::get('devices', 'devices');
         Route::delete('devices/{device}', 'revokeDevice')->whereNumber('device');
