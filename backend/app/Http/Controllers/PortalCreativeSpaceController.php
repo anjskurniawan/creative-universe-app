@@ -62,7 +62,7 @@ final class PortalCreativeSpaceController
     public function rename(Request $request, int $member): JsonResponse
     {
         return $this->sessions->transaction($request, function (array $current) use ($request, $member): JsonResponse {
-            abort_unless($current['state'] === 'completed' && in_array($current['role'], PortalSession::CREATIVE_LEADERS, true), 403);
+            abort_unless($current['state'] === 'completed' && in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true), 403);
             $profile = $this->members()->where('users.id', $member)->lockForUpdate()->first(['users.id', 'users.name', 'user_roles.role', 'portal_profile_photos.user_id as photo_owner']);
             abort_if($profile === null, 404);
             abort_unless($this->accounts->canManage($current['role'], $profile->role)

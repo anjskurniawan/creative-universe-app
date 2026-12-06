@@ -54,6 +54,8 @@ Histori pengelolaan kini dapat dibaca Admin lokal untuk target Admin development
 
 Cabang kegagalan audit reset Admin terverifikasi: transaksi mengembalikan hash semula, sesi target tetap aktif, dan event sukses tidak tersimpan. Pint serta tes reset dengan kegagalan audit sintetis lulus **1 tes / 26 asersi** pada PHP 8.5.13. G01 tetap **IN PROGRESS**.
 
+Koreksi nama Creative kini menerima Admin sesuai kewenangan sistem pada Guidebook; hierarki Manajer/SPV dan larangan edit mandiri tetap diuji. Referensi FND-03 serta Peran dan Hak Akses bagian profil Creative. Pint dan tes direktori/profil Creative lulus **1 tes / 70 asersi** pada PHP 8.5.13. G01 tetap **IN PROGRESS**.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.

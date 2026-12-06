@@ -1177,6 +1177,9 @@ class DevelopmentPortalOnboardingTest extends TestCase
             ->assertJsonPath('data.0.ended_at', $ended)->assertJsonPath('data.1.role', 'creative_video')->assertJsonPath('data.1.ended_at', null);
         $this->requestFrom('spv', 'GET', "$root/membership-history/$designer")->assertOk()->assertJsonPath('total', 1);
         $this->requestFrom('spv', 'PATCH', "$root/showcase/$designer/name", ['name' => 'Unauthorized edit'])->assertForbidden();
+        $this->requestFrom('admin', 'PATCH', "$root/showcase/$designer/name", ['name' => 'Admin Corrected Name'])->assertOk()
+            ->assertJsonPath('member.name', 'Admin Corrected Name');
+        $this->assertDatabaseHas('account_admin_events', ['user_id' => $designer, 'action' => 'creative_name_updated']);
     }
 
     public function test_form_drafts_are_private_versioned_and_preview_only_valid_paths(): void
