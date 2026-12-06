@@ -2,18 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Design\PortalDesignBriefs;
 use App\Services\Design\PortalDesignPlanning;
 use App\Services\Design\PortalDesignRequestAccess;
 use App\Services\Notifications\PortalNotificationStore;
 use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
 use Illuminate\Database\Query\Builder;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 final class PortalDesignRequestController
 {
@@ -23,12 +22,13 @@ final class PortalDesignRequestController
         private PortalDesignPlanning $planning,
         private PortalDesignRequestAccess $access,
         private PortalNotificationStore $notifications,
+        private PortalDesignBriefs $briefs,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
         $current = $this->sessions->current($request);
-        $status = $request->validate(['status' => ['sometimes', 'required', 'in:pending,returned,queued,working,paused,spv_review,spv_revision,orderer_review,minor_estimate,minor_queued,replacement,handoff']])['status'] ?? null;
+        $status = $request->validate(['status' => ['sometimes', 'required', 'in:pending,returned,queued,working,paused,spv_review,spv_revision,orderer_review,minor_estimate,minor_queued,replacement,handoff,completed']])['status'] ?? null;
         $list = $this->withBrief($this->access->visible($current))
             ->when($status !== null, fn (Builder $query) => $query->where('requests.status', $status))
             ->orderByDesc('requests.id')->paginate(25, ['requests.id', 'requests.status', 'requests.designer_id', 'briefs.title', 'requests.target_date']);
@@ -42,7 +42,7 @@ final class PortalDesignRequestController
             $owner = $this->owner($current);
             $row = $this->draft($draft, $owner);
             abort_if(DB::table('design_requests')->where('draft_id', $draft)->exists(), 409);
-            $plan = $this->planDraft($row, $owner);
+            $plan = $this->briefs->plan($row, $owner);
             $earliest = $plan['earliest_date'];
 
             return response()->json([
@@ -63,19 +63,7 @@ final class PortalDesignRequestController
             if ($existing !== null) {
                 return $this->result($this->find($existing));
             }
-            if ($row->title === null || $row->brief === null || $row->mode === null
-                || ($row->mode === 'manual') !== ($row->requested_date !== null)) {
-                throw ValidationException::withMessages(['draft' => 'Complete the title, brief and deadline selection.']);
-            }
-            $plan = $this->planDraft($row, $owner);
-            $id = DB::table('design_requests')->insertGetId([
-                'draft_id' => $draft, 'designer_id' => $row->designer_id, 'category_code' => $row->category_code,
-                'status' => 'pending', 'requested_date' => $row->requested_date, 'target_date' => $this->target($plan, $row->requested_date),
-                'submitted_at' => now(),
-            ]);
-            $this->storeBrief($id, 1, $owner, $row->title, $row->brief, $row->reference_links);
-            $this->record($id, 1, $owner, 'submitted');
-            $this->notifications->designEvent($id, 1, PortalNotificationStore::DESIGN_BRIEF_READY, $row->designer_id);
+            $id = $this->briefs->newRequest($row, $owner);
 
             return $this->result($this->find($id), 201);
         });
@@ -83,7 +71,13 @@ final class PortalDesignRequestController
 
     public function show(Request $request, int $design): JsonResponse
     {
-        return $this->result($this->participant($request, $design));
+        $row = $this->participant($request, $design);
+        $links = DB::table('design_replacement_proposals')->where('status', 'approved');
+
+        return $this->result($row, extra: [
+            'replaces_design_id' => (clone $links)->where('replacement_design_id', $design)->value('original_design_id'),
+            'replacement_design_id' => $links->where('original_design_id', $design)->value('replacement_design_id'),
+        ]);
     }
 
     public function returnBrief(Request $request, int $design): JsonResponse
@@ -104,7 +98,7 @@ final class PortalDesignRequestController
             }
             abort_unless($row->status === 'pending', 409);
             DB::table('design_requests')->where('id', $design)->update(['status' => 'returned']);
-            $this->record($design, $row->brief_version, $row->designer_id, 'returned', $input['reason']);
+            $this->briefs->record($design, $row->brief_version, $row->designer_id, 'returned', $input['reason']);
             $this->notifications->designEvent($design, $row->brief_version, PortalNotificationStore::DESIGN_BRIEF_RETURNED, $row->user_id);
 
             return $this->result($this->find($design));
@@ -135,13 +129,13 @@ final class PortalDesignRequestController
             }
             abort_unless($row->brief_version + 1 === $version && $row->status === 'returned', 409);
             $plan = $this->planning->estimate($row->designer_id, $row->category_code);
-            $target = $this->target($plan, $requested);
-            $this->storeBrief($design, $version, $owner, $input['title'], $input['brief'], json_encode($links, JSON_THROW_ON_ERROR));
+            $target = $this->briefs->target($plan, $requested);
+            $this->briefs->store($design, $version, $owner, $input['title'], $input['brief'], json_encode($links, JSON_THROW_ON_ERROR));
             DB::table('design_requests')->where('id', $design)->update([
                 'status' => 'pending', 'brief_version' => $version, 'requested_date' => $requested,
                 'target_date' => $target, 'submitted_at' => now(),
             ]);
-            $this->record($design, $version, $owner, 'resubmitted');
+            $this->briefs->record($design, $version, $owner, 'resubmitted');
             $this->notifications->designEvent($design, $version, PortalNotificationStore::DESIGN_BRIEF_READY, $row->designer_id);
 
             return $this->result($this->find($design));
@@ -179,7 +173,7 @@ final class PortalDesignRequestController
             abort_unless($row->status === 'pending' && $row->mode === 'manual', 409);
             $date = $request->validate(['requested_date' => ['required', 'date_format:Y-m-d']])['requested_date'];
             $plan = $this->planning->estimate($row->designer_id, $row->category_code, $design);
-            DB::table('design_requests')->where('id', $design)->update(['requested_date' => $date, 'target_date' => $this->target($plan, $date)]);
+            DB::table('design_requests')->where('id', $design)->update(['requested_date' => $date, 'target_date' => $this->briefs->target($plan, $date)]);
 
             return $this->result($this->find($design));
         });
@@ -197,7 +191,7 @@ final class PortalDesignRequestController
             }
             abort_unless($row->status === 'pending' && $this->accounts->activeAccounts()->where('users.id', $row->user_id)->exists(), 409);
             $plan = $this->planning->estimate($row->designer_id, $row->category_code, $design, reserving: true);
-            $target = $this->target($plan, $row->requested_date);
+            $target = $this->briefs->target($plan, $row->requested_date);
             $conversation = DB::table('conversations')->insertGetId(['type' => 'design', 'created_at' => now(), 'last_activity_at' => now()]);
             DB::table('conversation_members')->insert([
                 ['conversation_id' => $conversation, 'user_id' => $row->user_id],
@@ -213,34 +207,11 @@ final class PortalDesignRequestController
                 'accepted_quadrant' => $plan['policy']['quadrant'], 'revision_limit' => $plan['policy']['revisions'],
                 'conversation_id' => $conversation, 'accepted_at' => now(),
             ]);
-            $this->record($design, $row->brief_version, $row->designer_id, 'accepted');
+            $this->briefs->record($design, $row->brief_version, $row->designer_id, 'accepted');
             $this->notifications->designEvent($design, $row->brief_version, PortalNotificationStore::DESIGN_BRIEF_ACCEPTED, $row->user_id);
 
             return $this->result($this->find($design));
         });
-    }
-
-    private function planDraft(object $row, int $owner): array
-    {
-        if ($row->category_code === null || $row->designer_id === null || $row->designer_id === $owner) {
-            throw ValidationException::withMessages(['designer_id' => 'Select a category and another Designer.']);
-        }
-
-        return $this->planning->estimate($row->designer_id, $row->category_code);
-    }
-
-    private function target(array $plan, ?string $requested): string
-    {
-        $earliest = $plan['earliest_date'];
-        if ($earliest === null || ($requested !== null && $requested < $earliest)) {
-            throw new HttpResponseException(response()->json([
-                'message' => 'The requested deadline cannot be met.',
-                'errors' => ['requested_date' => ['Choose a feasible deadline.']],
-                'earliest_date' => $earliest,
-            ], 422));
-        }
-
-        return $requested ?? $earliest;
     }
 
     private function owner(array $current): int
@@ -290,29 +261,13 @@ final class PortalDesignRequestController
         return $this->find($design, $this->access->visible($current));
     }
 
-    private function storeBrief(int $design, int $version, int $author, string $title, string $brief, ?string $links): void
-    {
-        DB::table('design_request_briefs')->insert([
-            'design_request_id' => $design, 'version' => $version, 'author_id' => $author,
-            'title' => $title, 'brief' => $brief, 'reference_links' => $links, 'created_at' => now(),
-        ]);
-    }
-
-    private function record(int $design, int $version, int $actor, string $kind, ?string $reason = null): void
-    {
-        DB::table('design_request_events')->insert([
-            'design_request_id' => $design, 'brief_version' => $version, 'actor_id' => $actor,
-            'kind' => $kind, 'reason' => $reason, 'created_at' => now(),
-        ]);
-    }
-
-    private function result(object $row, int $status = 200): JsonResponse
+    private function result(object $row, int $status = 200, array $extra = []): JsonResponse
     {
         return response()->json([
             'id' => $row->id, 'status' => $row->status, 'brief_version' => $row->brief_version, 'title' => $row->title, 'brief' => $row->brief,
             'reference_links' => json_decode($row->reference_links ?? '[]', true, flags: JSON_THROW_ON_ERROR),
             'mode' => $row->mode, 'requested_date' => $row->requested_date, 'target_date' => $row->target_date,
             'designer_id' => $row->designer_id, 'category_code' => $row->category_code, 'conversation_id' => $row->conversation_id,
-        ], $status);
+        ] + $extra, $status);
     }
 }

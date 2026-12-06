@@ -747,6 +747,77 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseCount('design_orderer_reviews', 3);
     }
 
+    public function test_design_replacement_is_atomic_and_keeps_the_original_delivery_history(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-04 08:00:00 Asia/Jakarta'));
+        $this->setUpPortal();
+        $designer = $this->submitCreative('designer', 'employee-one');
+        $spv = $this->submitCreative('spv', 'employee-two');
+        $this->login('owner', 'employee-three');
+        $this->requestFrom('owner', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $designer, 'creative_designer')->assertOk();
+        $this->approve('admin', $spv, 'spv')->assertOk();
+        $calendar = [
+            'holidays' => [],
+            'categories' => ['demo' => ['quadrant' => 2, 'minutes' => 120, 'revisions' => 1, 'designers' => [$designer]]],
+        ];
+        config(['app.development_design_calendar' => $calendar]);
+        $root = '/api/portal/odcs/design';
+        $draft = $this->requestFrom('owner', 'POST', "$root/drafts", [
+            'key' => (string) Str::uuid(), 'designer_id' => $designer, 'category_code' => 'demo',
+            'title' => 'Original work', 'brief' => 'Original scope', 'mode' => 'auto',
+        ])->assertCreated()->json('id');
+        $id = $this->requestFrom('owner', 'POST', "$root/drafts/$draft/submit", ['revision' => 1])->assertCreated()->json('id');
+        $task = "$root/requests/$id";
+        $this->requestFrom('designer', 'POST', "$task/acc")->assertOk();
+        $sla = $this->requestFrom('designer', 'POST', "$task/start")->assertOk()->json('sla_due_at');
+        $this->requestFrom('designer', 'POST', "$task/outputs", ['key' => (string) Str::uuid(), 'output' => 'Original result'])->assertCreated();
+        $this->requestFrom('spv', 'POST', "$task/review-spv", ['version' => 1, 'decision' => 'approve'])->assertOk();
+        $this->requestFrom('owner', 'POST', "$task/review-orderer", [
+            'version' => 1, 'decision' => 'revise', 'revision_kind' => 'major', 'reason' => 'Need another format',
+        ])->assertOk()->assertJsonPath('status', 'replacement');
+        $proposal = [
+            'key' => (string) Str::uuid(), 'version' => 1, 'reason' => 'Additional deliverable',
+            'title' => 'Replacement work', 'brief' => 'The new format', 'designer_id' => $designer,
+            'category_code' => 'demo', 'mode' => 'auto',
+        ];
+        $this->requestFrom('owner', 'POST', "$task/replacements", $proposal)->assertForbidden();
+        $this->requestFrom('designer', 'POST', "$task/replacements", ['version' => 2] + $proposal)->assertConflict();
+        $first = $this->requestFrom('designer', 'POST', "$task/replacements", $proposal)->assertCreated()->json('id');
+        $this->requestFrom('designer', 'POST', "$task/replacements", $proposal)->assertOk()->assertJsonPath('id', $first);
+        $this->requestFrom('designer', 'POST', "$task/replacements", ['key' => (string) Str::uuid()] + $proposal)->assertConflict();
+        $this->requestFrom('spv', 'GET', "$root/replacements?status=pending")->assertOk()
+            ->assertJsonPath('data.0.trigger', 'major_scope')->assertJsonPath('data.0.orderer_reason', 'Need another format');
+        $this->assertDatabaseCount('design_requests', 1);
+        $this->requestFrom('admin', 'POST', "$task/replacements/$first/decision", ['decision' => 'approved'])->assertForbidden();
+        $this->requestFrom('spv', 'POST', "$task/replacements/$first/decision", ['decision' => 'rejected'])->assertUnprocessable();
+        $this->requestFrom('spv', 'POST', "$task/replacements/$first/decision", ['decision' => 'rejected', 'reason' => 'Clarify the scope'])->assertOk()
+            ->assertJsonPath('status', 'rejected')->assertJsonPath('replacement_design_id', null);
+        $this->requestFrom('owner', 'GET', $task)->assertOk()->assertJsonPath('status', 'replacement');
+
+        $second = $this->requestFrom('designer', 'POST', "$task/replacements", ['key' => (string) Str::uuid()] + $proposal)->assertCreated()->json('id');
+        $decision = ['decision' => 'approved'];
+        config(['app.development_design_calendar.categories' => []]);
+        $this->requestFrom('spv', 'POST', "$task/replacements/$second/decision", $decision)->assertUnprocessable();
+        $this->assertDatabaseCount('design_request_drafts', 1);
+        $this->assertDatabaseCount('design_requests', 1);
+        $this->assertDatabaseHas('design_replacement_proposals', ['id' => $second, 'status' => 'pending']);
+        config(['app.development_design_calendar' => $calendar]);
+        $replacement = $this->requestFrom('spv', 'POST', "$task/replacements/$second/decision", $decision)->assertOk()->json('replacement_design_id');
+        $this->assertNotNull($replacement);
+        $this->requestFrom('spv', 'POST', "$task/replacements/$second/decision", $decision)->assertOk()->assertJsonPath('replacement_design_id', $replacement);
+        $this->requestFrom('spv', 'POST', "$task/replacements/$second/decision", ['decision' => 'rejected', 'reason' => 'Changed'])->assertConflict();
+        $this->requestFrom('owner', 'GET', "$root/requests/$replacement")->assertOk()->assertJsonPath('status', 'pending')
+            ->assertJsonPath('replaces_design_id', $id)->assertJsonPath('conversation_id', null);
+        $this->requestFrom('owner', 'GET', $task)->assertOk()->assertJsonPath('status', 'completed')->assertJsonPath('replacement_design_id', $replacement);
+        $this->requestFrom('owner', 'GET', "$task/timing")->assertOk()->assertJsonPath('first_delivered_version', 1)->assertJsonPath('sla_due_at', $sla);
+        $this->requestFrom('owner', 'GET', "$task/history")->assertOk()->assertJsonPath('data.0.kind', 'replaced');
+        $this->assertDatabaseHas('design_request_briefs', ['design_request_id' => $replacement, 'version' => 1, 'author_id' => $designer]);
+        $this->assertDatabaseCount('design_requests', 2);
+        $this->assertDatabaseCount('design_orderer_reviews', 1);
+    }
+
     private function setUpPortal(): void
     {
         $this->app->instance('env', 'local');

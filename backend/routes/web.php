@@ -19,6 +19,7 @@ use App\Http\Controllers\FixturePhotoController;
 use App\Http\Controllers\FixtureSupportController;
 use App\Http\Controllers\FixtureVideoController;
 use App\Http\Controllers\PortalDesignDraftController;
+use App\Http\Controllers\PortalDesignReplacementController;
 use App\Http\Controllers\PortalDesignRequestController;
 use App\Http\Controllers\PortalDesignWorkController;
 use App\Http\Controllers\PortalLoginSupportController;
@@ -155,6 +156,13 @@ Route::prefix('api/portal/odcs/design/requests/{design}')->where(['design' => '[
         Route::post('review-orderer', 'reviewOrderer');
         Route::post('estimate-minor', 'estimateMinor');
         Route::get('timing', 'timing');
+    });
+
+Route::prefix('api/portal/odcs/design')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalDesignReplacementController::class)->group(function () {
+        Route::get('replacements', 'index');
+        Route::post('requests/{design}/replacements', 'propose')->whereNumber('design');
+        Route::post('requests/{design}/replacements/{proposal}/decision', 'decide')->whereNumber(['design', 'proposal']);
     });
 
 // Fixture routes retain their separate testing-only gate.
