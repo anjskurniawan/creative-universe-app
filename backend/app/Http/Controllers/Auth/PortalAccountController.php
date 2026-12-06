@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Services\DevelopmentAdminIdentity;
 use App\Services\Portal\PortalProfilePhoto;
 use App\Services\Portal\PortalSession;
 use App\Services\PortalDeviceSessions;
@@ -84,6 +85,28 @@ final class PortalAccountController
         });
 
         return response()->json($profile);
+    }
+
+    public function changePassword(Request $request, DevelopmentAdminIdentity $identities): Response
+    {
+        $current = $this->fullAccess($this->sessions->current($request));
+        abort_unless($current['role'] === 'admin' && $current['provider'] === 'local', 403);
+        if (array_diff_key($request->all(), ['current_password' => true, 'new_password' => true]) !== []) {
+            throw ValidationException::withMessages(['password' => 'Send only password fields.']);
+        }
+        $input = $request->validate(['current_password' => ['required', 'string'], 'new_password' => ['required', 'string']]);
+        foreach ($input as $value) {
+            if (strlen($value) > 72 || str_contains($value, "\0")) {
+                throw ValidationException::withMessages(['password' => 'Invalid password.']);
+            }
+        }
+        if (strlen($input['new_password']) < 12) {
+            throw ValidationException::withMessages(['new_password' => 'Password must have 12-72 bytes.']);
+        }
+        $identities->changePassword($current['user']->id, $current['device'], $input['current_password'], $input['new_password']);
+        $this->sessions->forget($request);
+
+        return response()->noContent();
     }
 
     public function preferences(Request $request): JsonResponse

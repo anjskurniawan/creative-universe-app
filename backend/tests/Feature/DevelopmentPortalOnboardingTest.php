@@ -310,6 +310,30 @@ class DevelopmentPortalOnboardingTest extends TestCase
             ->assertJsonPath('administration.data.0.reason', $input['reason']);
     }
 
+    public function test_portal_admin_can_change_local_password_and_revoke_sessions(): void
+    {
+        $this->setUpPortal();
+        config(['app.development_password_change' => true]);
+        $this->login('admin', 'sample-admin');
+        $this->login('admin-second', 'sample-admin');
+        $this->login('member', 'employee-one');
+        $this->requestFrom('member', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $endpoint = '/api/portal/account/password';
+        $input = ['current_password' => self::PASSWORD, 'new_password' => 'new-synthetic-password'];
+        $this->requestFrom('member', 'POST', $endpoint, $input)->assertForbidden();
+        config(['app.development_password_change' => false]);
+        $this->requestFrom('admin', 'POST', $endpoint, $input)->assertNotFound();
+        config(['app.development_password_change' => true]);
+        $this->requestFrom('admin', 'POST', $endpoint, ['current_password' => 'incorrect'] + $input)->assertUnprocessable();
+        $this->requestFrom('admin', 'POST', $endpoint, $input)->assertNoContent();
+        $this->requestFrom('admin-second', 'GET', '/api/portal/home')->assertUnauthorized();
+        $this->requestFrom('admin', 'GET', '/api/portal/home')->assertUnauthorized();
+        $this->requestFrom('admin-new', 'POST', '/api/portal/login', ['username' => 'sample-admin', 'password' => self::PASSWORD])->assertUnauthorized();
+        $this->requestFrom('admin-new', 'POST', '/api/portal/login', ['username' => 'sample-admin', 'password' => $input['new_password']])->assertOk();
+        $this->requestFrom('member', 'GET', '/api/portal/home')->assertOk();
+        $this->assertDatabaseHas('auth_audit_events', ['reason_code' => 'dev_password_changed']);
+    }
+
     public function test_account_settings_follow_the_current_session_and_share_preferences_across_devices(): void
     {
         $this->setUpPortal();

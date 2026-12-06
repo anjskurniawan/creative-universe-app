@@ -100,6 +100,8 @@ Route::prefix('api/portal/account')->name('portal.account.')
         Route::delete('photo', 'removePhoto');
         Route::get('/', 'profile')->name('profile');
         Route::patch('/', 'updateProfile');
+        Route::post('password', 'changePassword')
+            ->middleware([RequireDevelopmentAdmin::class.':app.development_password_change', 'throttle:5,1,portal-password']);
         Route::get('preferences', 'preferences');
         Route::put('preferences', 'savePreferences');
         Route::get('devices', 'devices');
