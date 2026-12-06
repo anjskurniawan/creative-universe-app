@@ -59,7 +59,7 @@ final class PortalRetailKvController
             abort_unless($data['kind'] === 'support' ? $manager : $assigned && $current['role'] === 'creative_designer', 403);
             $file = $data['file'];
             $bytes = file_get_contents($file->getRealPath());
-            abort_if($bytes === false, 422);
+            abort_if($bytes === false || $bytes === '', 422);
             $key = ['task_id' => $task, 'upload_key' => strtolower($data['key'])];
             $hash = hash('sha256', $bytes);
             $existing = DB::table('retail_kv_files')->where($key)->lockForUpdate()->first();
@@ -91,7 +91,10 @@ final class PortalRetailKvController
         $row = DB::table('retail_kv_files')->where('task_id', $task)->find($file);
         abort_if($row === null, 404);
 
-        return response(base64_decode($row->encoded_contents, true), 200, [
+        $bytes = base64_decode($row->encoded_contents, true);
+        abort_if($bytes === false || ! hash_equals($row->content_hash, hash('sha256', $bytes)), 500, 'The stored file failed its integrity check.');
+
+        return response($bytes, 200, [
             'Content-Type' => $row->mime_type, 'Content-Disposition' => 'attachment',
             'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
         ]);

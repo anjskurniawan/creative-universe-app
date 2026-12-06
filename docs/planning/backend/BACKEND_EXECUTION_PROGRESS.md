@@ -32,6 +32,8 @@ Perubahan task KV kini menghasilkan notifikasi persisten bagi peserta task selai
 
 Periode laporan KV dan tanggal pengiriman dibandingkan berdasarkan WIB, sementara timestamp tersimpan UTC. Tes batas tengah malam WIB dan regresi Retail `vendor/bin/phpunit --do-not-cache-result --filter "test_retail_kv_creation|FixtureRetail"` lulus **6 tes / 144 asersi**. G06 masih IN PROGRESS.
 
+File KV development diperiksa hash-nya saat diunduh dan unggahan kosong ditolak. Tes kerusakan file beserta regresi Retail lulus **6 tes / 145 asersi**. Kebijakan ukuran dan tipe resmi masih memerlukan keputusan OD-08. Perbandingan laporan dan regresi penutupan G06 masih terbuka.
+
 Deferred pasca-M1: full MySQL acceptance, staging/provider resmi, security/performance lanjutan, backup/restore, production readiness. Blocker fungsional yang benar-benar belum teratasi tetap tercatat dan menahan goal terkait.
 
 ## Baseline Codex Cloud
