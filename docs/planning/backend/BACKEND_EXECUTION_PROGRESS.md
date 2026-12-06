@@ -11,7 +11,7 @@ Mandat eksekusi: [workflow tujuh goal](BACKEND_REMAINING_WORK.md). Baseline audi
 | G03 ODCS Design | IN PROGRESS | Perubahan target, urgent, reassign, file/serah terima/rating, external task, Big Project. |
 | G04 ODCS Video dan Foto | IN PROGRESS | PIC, praproduksi, moodboard, agenda, workflow produksi/revisi/serah terima. |
 | G05 Creative Space | IN PROGRESS | Profil kerja, assessment, rubrik/presensi/bukti, rapor/PDF. |
-| G06 Retail Store | IN PROGRESS (aktif) | Lanjutkan KV lifecycle end-to-end, data cabang dan laporan performa. |
+| G06 Retail Store | IN PROGRESS (aktif) | Alur KV dan Branding tersedia di development. Verifikasi batas file serta integrasi dan transisi sebelum menutup goal. |
 | G07 Form | IN PROGRESS | Publish, response login/publik, edit, izin, filter/ekspor. |
 
 **Goal selesai: 0/7.** Perbarui hanya berdasarkan DoD, bukan jumlah task/commit. Next action: G06, mulai dari paket checklist 27 dan selesaikan workflow KV; gunakan dependency bersama seperlunya. Goal lain berstatus parsial, bukan berarti dikerjakan paralel. Catatan historis berikut tetap dipertahankan; tambah ringkasan checkpoint koheren, bukan receipt tiap endpoint.
@@ -49,6 +49,8 @@ Notifikasi perubahan KV juga dikirim ke Manajer dan SPV aktif sesuai cakupan tas
 Pencatatan ACC dan pengiriman KV memeriksa integritas versi file yang dirujuk sebelum menyimpan keputusan. Tes terarah Retail lulus **8 tes / 224 asersi**, termasuk penolakan ACC untuk file rusak. G06 tetap IN PROGRESS.
 
 Retry unggahan dengan kunci yang sama kini memeriksa isi file yang tersimpan sebelum mengembalikan hasil sebelumnya. File rusak menghasilkan konflik, sementara retry file utuh mengembalikan ID yang sama. Tes terarah Retail lulus **8 tes / 227 asersi**. G06 masih IN PROGRESS.
+
+Pada checkpoint `5a7ab92`, regresi penuh SQLite `vendor/bin/phpunit --do-not-cache-result` lulus **121 tes / 2.605 asersi** pada PHP 8.5.13. G06 tetap IN PROGRESS sambil memeriksa batas file development, transisi dan integrasi. Kebijakan resmi OD-08/13 serta validasi provider tetap dicatat sebagai keputusan terpisah.
 
 Deferred pasca-M1: full MySQL acceptance, staging/provider resmi, security/performance lanjutan, backup/restore, production readiness. Blocker fungsional yang benar-benar belum teratasi tetap tercatat dan menahan goal terkait.
 
