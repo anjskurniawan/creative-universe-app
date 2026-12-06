@@ -150,13 +150,7 @@ final class PortalOnboardingController
 
     private function applications(): Builder
     {
-        return DB::table('creative_approval_requests')
-            ->join('onboarding_states', 'onboarding_states.user_id', '=', 'creative_approval_requests.user_id')
-            ->join('users', 'users.id', '=', 'onboarding_states.user_id')
-            ->join('departments', 'departments.id', '=', 'users.department_id')
-            ->where('departments.code', 'creative')->where('creative_approval_requests.status', 'pending')->where('onboarding_states.status', 'pending')
-            ->whereExists(DB::table('auth_identities')->whereColumn('auth_identities.user_id', 'users.id')
-                ->where('provider', 'doran')->where('provider_subject', 'like', 'sandbox:%'));
+        return $this->access->pendingCreativeApplications();
     }
 
     private function rejectFirstApplication(int $candidate): void

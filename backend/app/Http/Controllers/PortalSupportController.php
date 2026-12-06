@@ -46,8 +46,13 @@ final class PortalSupportController
                 'steps' => ['nullable', 'string', 'max:4000'],
                 'attachment' => ['sometimes', 'required', 'file', 'max:20480'],
                 'context_conversation_id' => ['sometimes', 'required', 'integer', 'min:1'],
+                'context_applicant_id' => ['sometimes', 'required', 'integer', 'min:1', 'prohibits:context_conversation_id'],
             ]) + ['steps' => null];
             $input['context_conversation_id'] = isset($input['context_conversation_id']) ? (int) $input['context_conversation_id'] : null;
+            $input['context_applicant_id'] = isset($input['context_applicant_id']) ? (int) $input['context_applicant_id'] : null;
+            if ($input['context_applicant_id'] !== null) {
+                abort_unless($this->staff($current) && app(PortalAccountAccess::class)->pendingCreativeApplications()->where('users.id', $input['context_applicant_id'])->exists(), 422);
+            }
             if ($input['context_conversation_id'] !== null) {
                 abort_unless(app(PortalMessageAccess::class)->canRead($current, $input['context_conversation_id']), 422);
             }
@@ -143,6 +148,11 @@ final class PortalSupportController
             'available' => $contextAvailable, 'destination' => $contextAvailable ? '/api/portal/messages/conversations/'.$row->context_conversation_id.'/messages' : null,
         ];
         unset($result['context_conversation_id']);
+        if ($row->context_applicant_id !== null) {
+            $available = $this->staff($current) && app(PortalAccountAccess::class)->pendingCreativeApplications()->where('users.id', $row->context_applicant_id)->exists();
+            $result['context'] = ['available' => $available, 'destination' => $available ? '/api/portal/creative-approvals/'.$row->context_applicant_id : null];
+        }
+        unset($result['context_applicant_id']);
         $result['attachment'] = DB::table('support_ticket_files')->where('ticket_id', $ticket)->first(['filename']);
         $result['reporter_replied'] = $row->status === 'waiting' && DB::table('messages')
             ->where('conversation_id', $row->conversation_id)->where('sender_id', $row->reporter_user_id)

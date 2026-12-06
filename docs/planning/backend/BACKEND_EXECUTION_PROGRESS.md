@@ -106,6 +106,8 @@ Home menautkan bantuan/tiket untuk semua akun selesai onboarding, antrean/ringka
 
 Home Designer/SPV menampilkan maksimal 25 pekerjaan Design yang ditugaskan, sudah di-ACC dan belum selesai/batal, dengan judul/status dari sumber serta tujuan detail berizin. User Pengorder tidak memperoleh daftar penugasan Designer. Referensi MAIN-01 dan Home Creative Agent. Pint dan regresi alur Design lulus **7 tes / 448 asersi** pada PHP 8.5.13. Ringkasan pekerjaan modul lain menunggu sumber operasional masing-masing. G02 tetap **IN PROGRESS**.
 
+Konteks tiket mendukung permohonan Creative melalui query pending yang digunakan bersama antrean onboarding. Hanya pemeriksa berwenang dapat menautkan/membuka konteks; setelah keputusan, tujuan ditandai tidak tersedia. Tiket tidak menyimpan ulang data formulir pengajuan. Referensi MAIN-02/03 dan Help and Support. Pint serta tes persetujuan/tiket lulus **2 tes / 143 asersi** pada PHP 8.5.13. G02 tetap **IN PROGRESS**.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.

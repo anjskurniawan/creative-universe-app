@@ -166,6 +166,8 @@ class DevelopmentPortalOnboardingTest extends TestCase
             ->assertJsonMissingPath('data.0.whatsapp_number');
         $this->requestFrom('admin', 'GET', "/api/portal/creative-approvals/$first")->assertOk()
             ->assertJsonPath('application.whatsapp_number', '+12025550141');
+        $contextTicket = $this->requestFrom('admin', 'POST', '/api/portal/support/tickets', ['key' => (string) Str::uuid(), 'module' => 'portal', 'summary' => 'Application issue', 'description' => 'Synthetic details', 'context_applicant_id' => $first])->assertCreated()->json('id');
+        $this->requestFrom('admin', 'GET', "/api/portal/support/tickets/$contextTicket")->assertOk()->assertJsonPath('context.available', true);
 
         DB::unprepared("CREATE TRIGGER reject_portal_membership BEFORE INSERT ON creative_memberships BEGIN SELECT RAISE(ABORT, 'synthetic portal membership failure'); END");
         $this->approve('admin', $first, 'manager')->assertInternalServerError();
@@ -176,6 +178,7 @@ class DevelopmentPortalOnboardingTest extends TestCase
 
         $old = $this->browsers['first'][config('session.cookie')];
         $this->approve('admin', $first, 'manager')->assertOk();
+        $this->requestFrom('admin', 'GET', "/api/portal/support/tickets/$contextTicket")->assertOk()->assertJsonPath('context.available', false);
         $this->approve('admin', $first, 'manager')->assertConflict();
         $this->requestFrom('first', 'GET', '/api/portal/onboarding')->assertOk()->assertJsonPath('destination', '/api/portal/home');
         $this->assertNotSame($old, $this->browsers['first'][config('session.cookie')]);
