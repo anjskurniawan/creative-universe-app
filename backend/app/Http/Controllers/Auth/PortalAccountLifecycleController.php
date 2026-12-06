@@ -85,7 +85,14 @@ final class PortalAccountLifecycleController
 
     public function history(Request $request, int $account): JsonResponse
     {
-        $this->managedAccount($this->sessions->current($request), $account);
+        $current = $this->sessions->current($request);
+        $localAdmin = $current['state'] === 'completed' && $current['role'] === 'admin' && $current['provider'] === 'local'
+            && DB::table('user_roles')->where(['user_id' => $account, 'role' => 'admin'])
+                ->whereExists(DB::table('auth_identities')->whereColumn('auth_identities.user_id', 'user_roles.user_id')
+                    ->where('provider', 'local')->where('provider_subject', 'like', 'dev-admin:%'))->exists();
+        if (! $localAdmin) {
+            $this->managedAccount($current, $account);
+        }
         $administration = DB::table('account_admin_events')->where('user_id', $account)->orderByDesc('id')
             ->paginate(25, ['id', 'actor_id', 'action', 'changes', 'reason', 'created_at'], 'administration_page');
         $access = DB::table('account_access_events')->where('user_id', $account)->orderByDesc('id')
