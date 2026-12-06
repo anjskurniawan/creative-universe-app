@@ -161,7 +161,7 @@ final class PortalAccountController
             $this->fullAccess($current);
             $request->validate(['confirm' => ['required', 'accepted']]);
             $user = $current['user']->id;
-            $this->devices->revoke($user);
+            $this->devices->revokeAllCredentials($user);
             $this->devices->audit('portal_logout_all', $user, $current['provider']);
         });
         $this->sessions->forget($request);

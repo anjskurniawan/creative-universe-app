@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\User;
 use App\Services\Portal\PortalAccountAccess;
 use Closure;
 use Illuminate\Database\Query\Builder;
@@ -90,6 +91,16 @@ class PortalDeviceSessions
         $query = $this->occupied($user);
 
         return $this->release($device === null ? $query : $query->where('id', $device));
+    }
+
+    public function revokeAllCredentials(int $user): array
+    {
+        $devices = $this->revoke($user);
+        $tokens = DB::table('personal_access_tokens')->where('tokenable_type', (new User)->getMorphClass())
+            ->where('tokenable_id', $user)->delete();
+        DB::table('users')->where('id', $user)->update(['remember_token' => null]);
+
+        return ['devices_revoked' => $devices, 'tokens_revoked' => $tokens];
     }
 
     public function audit(string $reason, ?int $user = null, string $provider = 'local'): void

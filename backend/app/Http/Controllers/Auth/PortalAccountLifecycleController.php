@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Auth;
 
-use App\Models\User;
 use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
 use App\Services\PortalDeviceSessions;
@@ -123,7 +122,7 @@ final class PortalAccountLifecycleController
             DB::table('portal_account_restrictions')->insert([
                 'user_id' => $account, 'status' => 'suspended', 'reason' => $data['reason'], 'resumes_at' => $resumesAt,
             ]);
-            $this->devices->revoke($account);
+            $this->devices->revokeAllCredentials($account);
             $this->access->auditAccess($account, $actor, 'active', 'suspended', $data['reason']);
         });
 
@@ -159,7 +158,7 @@ final class PortalAccountLifecycleController
             DB::table('portal_account_restrictions')->updateOrInsert(['user_id' => $account], ['status' => 'resigned', 'reason' => null, 'resumes_at' => null]);
             DB::table('user_roles')->where('user_id', $account)->update(['access_enabled' => false]);
             DB::table('onboarding_states')->where('user_id', $account)->increment('session_generation');
-            $this->devices->revoke($account);
+            $this->devices->revokeAllCredentials($account);
             $this->access->auditAdministration($account, $actor, 'resigned', [
                 'previous_role' => $target->role, 'previous_department_id' => $target->department_id,
             ]);
@@ -300,14 +299,9 @@ final class PortalAccountLifecycleController
             abort_unless($current['role'] === 'admin' && $current['provider'] === 'local', 403);
             [$actor] = $this->managedAccount($current, $account);
             $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
-            $devices = $this->devices->revoke($account);
-            $tokens = DB::table('personal_access_tokens')->where('tokenable_type', (new User)->getMorphClass())
-                ->where('tokenable_id', $account)->delete();
-            DB::table('users')->where('id', $account)->update(['remember_token' => null]);
-            if ($devices > 0 || $tokens > 0) {
-                $this->access->auditAdministration($account, $actor, 'sessions_revoked', [
-                    'devices_revoked' => $devices, 'tokens_revoked' => $tokens,
-                ], $data['reason']);
+            $revoked = $this->devices->revokeAllCredentials($account);
+            if ($revoked['devices_revoked'] > 0 || $revoked['tokens_revoked'] > 0) {
+                $this->access->auditAdministration($account, $actor, 'sessions_revoked', $revoked, $data['reason']);
             }
         });
 

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use App\Services\Notifications\PortalNotificationDelivery;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -160,9 +161,15 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->approve('admin', $spv, 'spv')->assertOk();
         $this->approve('admin', $agent, 'creative_designer')->assertOk();
 
+        DB::table('personal_access_tokens')->insert([
+            'tokenable_type' => User::class, 'tokenable_id' => $agent,
+            'name' => 'Synthetic token', 'token' => hash('sha256', 'synthetic-resigned-token'),
+        ]);
+
         $this->requestFrom('manager', 'POST', "/api/portal/accounts/$manager/resign")->assertForbidden();
         $this->requestFrom('spv', 'POST', "/api/portal/accounts/$manager/resign")->assertForbidden();
         $this->requestFrom('spv', 'POST', "/api/portal/accounts/$agent/resign")->assertNoContent();
+        $this->assertDatabaseMissing('personal_access_tokens', ['tokenable_id' => $agent, 'tokenable_type' => User::class]);
         $this->requestFrom('spv', 'POST', "/api/portal/accounts/$agent/resign")->assertNoContent();
         $this->requestFrom('agent', 'GET', '/api/portal/home')->assertUnauthorized();
         $this->requestFrom('agent-new', 'POST', '/api/portal/login', ['username' => 'employee-three', 'password' => self::PASSWORD])->assertForbidden();
@@ -397,7 +404,17 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('member', 'GET', '/api/portal/account/history')
             ->assertOk()->assertJsonFragment(['reason_code' => 'portal_device_revoked']);
         $this->requestFrom('member', 'POST', '/api/portal/account/logout-all', ['confirm' => false])->assertUnprocessable();
+        $memberId = DB::table('auth_identities')->where('username', 'employee-one')->value('user_id');
+        $otherId = DB::table('auth_identities')->where('username', 'employee-two')->value('user_id');
+        foreach ([$memberId, $otherId] as $id) {
+            DB::table('personal_access_tokens')->insert([
+                'tokenable_type' => User::class, 'tokenable_id' => $id,
+                'name' => 'Synthetic token', 'token' => hash('sha256', 'synthetic-'.$id),
+            ]);
+        }
         $this->requestFrom('member', 'POST', '/api/portal/account/logout-all', ['confirm' => true])->assertNoContent();
+        $this->assertDatabaseMissing('personal_access_tokens', ['tokenable_id' => $memberId, 'tokenable_type' => User::class]);
+        $this->assertDatabaseHas('personal_access_tokens', ['tokenable_id' => $otherId, 'tokenable_type' => User::class]);
         $this->requestFrom('member', 'GET', $preferences)->assertUnauthorized();
         $this->requestFrom('other', 'GET', $preferences)->assertOk();
     }
