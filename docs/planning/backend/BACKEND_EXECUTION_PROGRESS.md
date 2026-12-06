@@ -102,6 +102,8 @@ Perintah portal:check-database memakai pemeriksa yang sama dan dijadwalkan setia
 
 Tes kegagalan probe database sintetis membuktikan snapshot unavailable mempertahankan waktu keberhasilan terakhir dan tidak menyimpan rincian exception. Pint dan PortalDatabaseHealthTest lulus **1 tes / 6 asersi** pada PHP 8.5.13. Ini bukti cabang kegagalan service, bukan simulasi outage hosting. G02 tetap **IN PROGRESS**.
 
+Home menautkan bantuan/tiket untuk semua akun selesai onboarding, antrean/ringkasan untuk petugas dan operasi untuk Admin. Panel required_actions membaca maksimal 25 tiket milik pengguna yang menunggu jawaban baru dan langsung hilang setelah balasan tercatat. Referensi MAIN-01, Home dan Navigasi Portal. Pint dan tes tiket/onboarding lulus **2 tes / 117 asersi** pada PHP 8.5.13. Katalog aktivasi modul dan pekerjaan aktif lintas modul masih terbuka. G02 tetap **IN PROGRESS**.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.

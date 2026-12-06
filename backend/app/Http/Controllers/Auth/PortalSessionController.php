@@ -134,12 +134,28 @@ final class PortalSessionController
             'account' => route('portal.account.profile', absolute: false),
             'notifications' => route('portal.notifications.index', absolute: false),
             'messages' => route('portal.messages.index', absolute: false),
+            'support_tickets' => '/api/portal/support/tickets',
+            'support_guides' => '/api/portal/support/guides',
             'permissions' => $current['role'] === 'member' && $this->access->activeHrdGrant($current['user']->id)->exists()
                 ? [PortalAccountAccess::HRD_ASSESSMENT] : [],
         ];
         if (in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true)) {
+            $home['support_queue'] = '/api/portal/support/tickets/queue';
+            $home['support_summary'] = '/api/portal/support/tickets/summary';
             $home['login_ticket_queue'] = route('portal.support.login-queue', absolute: false);
         }
+        if ($current['role'] === 'admin') {
+            $home['operations_activity'] = '/api/portal/operations/activity';
+            $home['database_health'] = '/api/portal/operations/database-health';
+        }
+        $home['required_actions'] = DB::table('support_tickets')->where('reporter_user_id', $current['user']->id)->where('status', 'waiting')
+            ->whereNotExists(DB::table('messages')->whereColumn('messages.conversation_id', 'support_tickets.conversation_id')
+                ->whereColumn('messages.sender_id', 'support_tickets.reporter_user_id')
+                ->whereRaw('messages.id > COALESCE(support_tickets.waiting_after_message_id, 0)'))
+            ->orderBy('id')->limit(25)->get(['id', 'summary'])->map(fn (object $ticket) => [
+                'action' => 'reply_to_ticket', 'ticket_id' => $ticket->id, 'summary' => $ticket->summary,
+                'destination' => '/api/portal/support/tickets/'.$ticket->id,
+            ]);
         if ($this->access->canOrderOdcs($current['role'])) {
             $home['design_drafts'] = route('portal.design.drafts.index', absolute: false);
         }

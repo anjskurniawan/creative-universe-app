@@ -80,8 +80,10 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $decision = ['key' => (string) Str::uuid(), 'status' => 'resolved', 'note' => 'Synthetic resolution'];
         $this->requestFrom('admin', 'PATCH', "$root/$id/status", ['key' => (string) Str::uuid(), 'status' => 'waiting', 'note' => 'Please clarify'])->assertOk();
         $this->requestFrom('admin', 'GET', "$root/$id")->assertOk()->assertJsonPath('reporter_replied', false);
+        $this->requestFrom('member', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('required_actions.0.ticket_id', $id)->assertJsonPath('support_tickets', $root);
         $this->requestFrom('member', 'POST', "/api/portal/messages/conversations/$conversation/messages", ['client_send_id' => (string) Str::uuid(), 'body' => 'Clarification'])->assertCreated();
         $this->requestFrom('admin', 'GET', "$root/$id")->assertOk()->assertJsonPath('reporter_replied', true);
+        $this->requestFrom('member', 'GET', '/api/portal/home')->assertOk()->assertJsonCount(0, 'required_actions');
         $this->requestFrom('member', 'PATCH', "$root/$id/status", $decision)->assertForbidden();
         $this->requestFrom('admin', 'PATCH', "$root/$id/status", $decision)->assertOk();
         $this->requestFrom('admin', 'PATCH', "$root/$id/status", $decision)->assertOk();
