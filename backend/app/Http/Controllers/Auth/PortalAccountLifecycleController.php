@@ -22,12 +22,18 @@ final class PortalAccountLifecycleController
     {
         $current = $this->sessions->current($request);
         abort_unless($current['state'] === 'completed' && in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true), 403);
-        $input = $request->validate(['q' => ['sometimes', 'required', 'string', 'max:150']]);
+        $input = $request->validate([
+            'q' => ['sometimes', 'required', 'string', 'max:150'],
+            'role' => ['sometimes', 'required', Rule::in(['member', ...PortalSession::CREATIVE_LEADERS, ...PortalSession::CREATIVE_AGENTS])],
+            'department_code' => ['sometimes', 'required', 'string', 'max:50'],
+            'access_status' => ['sometimes', 'required', Rule::in(['active', 'suspended', 'resigned'])],
+        ]);
         $roles = array_values(array_filter(['member', ...PortalSession::CREATIVE_LEADERS, ...PortalSession::CREATIVE_AGENTS],
             fn (string $role) => $this->access->canManage($current['role'], $role)));
         $accounts = DB::table('users')->join('user_roles', 'user_roles.user_id', '=', 'users.id')
             ->join('onboarding_states', 'onboarding_states.user_id', '=', 'users.id')
             ->leftJoin('departments', 'departments.id', '=', 'users.department_id')
+            ->leftJoin('portal_account_restrictions as restrictions', 'restrictions.user_id', '=', 'users.id')
             ->where('onboarding_states.status', 'completed')->whereIn('user_roles.role', $roles)
             ->whereExists(DB::table('auth_identities')->whereColumn('auth_identities.user_id', 'users.id')
                 ->where('provider', 'doran')->where('provider_subject', 'like', 'sandbox:%'))
@@ -37,6 +43,20 @@ final class PortalAccountLifecycleController
                         ->where('provider', 'doran')->whereLike('username', '%'.$input['q'].'%')
                 );
             }))
+            ->when(isset($input['role']), fn (Builder $query) => $query->where('user_roles.role', $input['role']))
+            ->when(isset($input['department_code']), fn (Builder $query) => $query->where('departments.code', $input['department_code']))
+            ->when(isset($input['access_status']), function (Builder $query) use ($input) {
+                if ($input['access_status'] === 'resigned') {
+                    $query->where('restrictions.status', 'resigned');
+                } elseif ($input['access_status'] === 'suspended') {
+                    $query->where('restrictions.status', 'suspended')
+                        ->where(fn (Builder $query) => $query->whereNull('restrictions.resumes_at')->orWhere('restrictions.resumes_at', '>', now()));
+                } else {
+                    $query->where('user_roles.access_enabled', true)
+                        ->where(fn (Builder $query) => $query->whereNull('restrictions.status')->orWhere(fn (Builder $expired) => $expired
+                            ->where('restrictions.status', 'suspended')->whereNotNull('restrictions.resumes_at')->where('restrictions.resumes_at', '<=', now())));
+                }
+            })
             ->orderBy('users.name')->orderBy('users.id')
             ->paginate(25, ['users.id', 'users.name', 'user_roles.role', 'user_roles.access_enabled', 'departments.code as department_code']);
 

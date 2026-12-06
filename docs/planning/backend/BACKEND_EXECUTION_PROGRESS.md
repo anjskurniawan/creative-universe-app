@@ -32,6 +32,8 @@ Direktori pengelolaan akun development dan detail akun kini tersedia untuk Admin
 
 Detail akun dilengkapi histori tindakan administratif dan perubahan akses, masing-masing dipaginasi dan dibatasi hierarki pengelolaan terkini. Histori menampilkan aktor, alasan, waktu dan nilai perubahan yang tersimpan tanpa mencakup kredensial. Referensi FND-03 dan *Pengelolaan Akun*, bagian Perubahan, pencabutan, dan pemulihan. Pint dan tes direktori/histori, koreksi nama, serta resign/reaktivasi lulus **3 tes / 100 asersi** pada PHP 8.5.13. G01 tetap **IN PROGRESS**.
 
+Direktori akun yang onboarding-nya selesai mendukung filter gabungan role, divisi dan status aktif/ditangguhkan/resign. Penangguhan berjadwal yang telah melewati waktu berakhir dihitung sebagai aktif meski belum dibuka melalui detail. Filter tetap tunduk pada hierarki; role di luar cakupan tidak menampilkan akun. Referensi FND-03 dan *Pengelolaan Akun*, bagian pengelolaan akun. Pint dan tes direktori serta resign/reaktivasi lulus **2 tes / 95 asersi** pada PHP 8.5.13. Filter onboarding dan pengelolaan Admin lokal lain masih terbuka. G01 tetap **IN PROGRESS**.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.

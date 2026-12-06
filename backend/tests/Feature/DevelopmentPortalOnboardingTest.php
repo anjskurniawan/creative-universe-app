@@ -265,7 +265,17 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('manager', 'GET', "/api/portal/accounts/$member")->assertForbidden();
         $this->requestFrom('manager', 'GET', "/api/portal/accounts/$agent")->assertOk()
             ->assertJsonPath('account.whatsapp_number', '+12025550141')->assertHeader('Cache-Control', 'no-store, private');
+        $this->requestFrom('admin', 'GET', '/api/portal/accounts?role=member&department_code=demo-business&access_status=active')
+            ->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $member);
+        $this->requestFrom('manager', 'GET', '/api/portal/accounts?role=member')->assertOk()->assertJsonPath('total', 0);
+        $this->requestFrom('admin', 'GET', '/api/portal/accounts?access_status=unknown')->assertUnprocessable();
+        $this->requestFrom('admin', 'POST', "/api/portal/accounts/$agent/suspend", ['reason' => 'Synthetic suspension'])->assertNoContent();
+        $this->requestFrom('admin', 'GET', '/api/portal/accounts?access_status=suspended')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $agent);
+        DB::table('portal_account_restrictions')->where('user_id', $agent)->update(['resumes_at' => now()->subMinute()]);
+        $this->requestFrom('admin', 'GET', '/api/portal/accounts?access_status=suspended')->assertOk()->assertJsonPath('total', 0);
+        $this->requestFrom('admin', 'GET', '/api/portal/accounts?role=creative_designer&access_status=active')->assertOk()->assertJsonPath('total', 1);
         $this->requestFrom('admin', 'POST', "/api/portal/accounts/$agent/resign")->assertNoContent();
+        $this->requestFrom('admin', 'GET', '/api/portal/accounts?access_status=resigned')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $agent);
         $this->requestFrom('admin', 'GET', "/api/portal/accounts/$agent")->assertOk()->assertJsonPath('restriction.status', 'resigned');
         $this->requestFrom('manager', 'GET', "/api/portal/accounts/$member/history")->assertForbidden();
         $this->requestFrom('manager', 'GET', "/api/portal/accounts/$agent/history")->assertOk()
