@@ -6,6 +6,7 @@ use App\Services\Notifications\PortalNotificationDelivery;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
@@ -1227,6 +1228,23 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('manager', 'PATCH', "$root/$task/people", ['cc' => []])->assertOk();
         $this->requestFrom('cc', 'GET', "$root/$task")->assertNotFound();
         $this->requestFrom('designer', 'GET', "$root/$task")->assertOk()->assertJsonPath('history.1.type', 'people_changed');
+        $upload = ['key' => (string) Str::uuid(), 'kind' => 'draft', 'file' => UploadedFile::fake()->createWithContent('draft.txt', 'draft content')];
+        $file = $this->requestFrom('designer', 'POST', "$root/$task/files", $upload)->assertCreated()->json('id');
+        $this->requestFrom('designer', 'GET', "$root/$task/files/$file")->assertOk()->assertSee('draft content');
+        $decision = ['key' => (string) Str::uuid(), 'status' => 'draft_approved', 'file_id' => $file, 'occurred_at' => now()->toDateTimeString()];
+        $this->requestFrom('designer', 'POST', "$root/$task/status", $decision)->assertForbidden();
+        $this->requestFrom('manager', 'POST', "$root/$task/status", $decision)->assertOk();
+        $this->requestFrom('manager', 'POST', "$root/$task/status", $decision)->assertOk();
+        $this->requestFrom('manager', 'POST', "$root/$task/status", ['key' => (string) Str::uuid(), 'status' => 'designing'])->assertOk();
+        $design = $this->requestFrom('designer', 'POST', "$root/$task/files", [
+            'key' => (string) Str::uuid(), 'kind' => 'design', 'file' => UploadedFile::fake()->createWithContent('design.txt', 'final design'),
+        ])->assertCreated()->json('id');
+        $this->requestFrom('manager', 'POST', "$root/$task/status", [
+            'key' => (string) Str::uuid(), 'status' => 'design_approved', 'file_id' => $design, 'occurred_at' => now()->toDateTimeString(),
+        ])->assertOk();
+        $this->requestFrom('manager', 'POST', "$root/$task/status", [
+            'key' => (string) Str::uuid(), 'status' => 'sent', 'file_id' => $design, 'occurred_at' => now()->toDateTimeString(),
+        ])->assertOk();
         $this->assertDatabaseCount('retail_kv_tasks', 1);
     }
 

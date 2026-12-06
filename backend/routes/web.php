@@ -243,6 +243,10 @@ Route::prefix('api/portal/retail/tasks')->middleware(RequireDevelopmentAdmin::cl
         Route::post('', 'store');
         Route::get('{task}', 'show')->whereNumber('task');
         Route::patch('{task}/people', 'people')->whereNumber('task');
+        Route::post('{task}/files', 'upload')->whereNumber('task');
+        Route::get('{task}/files/{file}', 'file')->whereNumber(['task', 'file']);
+        Route::post('{task}/status', 'status')->whereNumber('task');
+        Route::patch('{task}/deadline', 'deadline')->whereNumber('task');
     });
 
 // Fixture routes retain their separate testing-only gate.

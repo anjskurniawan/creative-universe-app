@@ -20,6 +20,8 @@ Mandat eksekusi: [workflow tujuh goal](BACKEND_REMAINING_WORK.md). Baseline audi
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.
 
+Lanjutan KV menambahkan unggahan dan pembacaan file privat berbasis database untuk development, versi draft dan desain, keputusan Leader atas versi terakhir, catatan pengiriman eksternal, pembatalan, dan perubahan deadline dengan histori. Akses file diperiksa kembali terhadap peserta dan role terkini. Tes `vendor/bin/phpunit --do-not-cache-result --filter "test_retail_kv_creation|FixtureRetail"` lulus 6 tes / 116 asersi pada PHP 8.5.13. Batas ukuran dan tipe file resmi tetap mengikuti OD-08. G06 masih IN PROGRESS. Selanjutnya integrasikan pembuatan cabang atomik, laporan performa dan izin, histori Branding, serta perluas tes alur dan regresi goal.
+
 Deferred pasca-M1: full MySQL acceptance, staging/provider resmi, security/performance lanjutan, backup/restore, production readiness. Blocker fungsional yang benar-benar belum teratasi tetap tercatat dan menahan goal terkait.
 
 ## Baseline Codex Cloud

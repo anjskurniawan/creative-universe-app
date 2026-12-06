@@ -8,6 +8,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
 
 final class PortalRetailKvController
 {
@@ -23,6 +24,7 @@ final class PortalRetailKvController
         $row = $this->visible($this->sessions->current($request))->find($task);
         abort_if($row === null, 404);
         $row->people = DB::table('retail_kv_people')->where('task_id', $task)->orderBy('role')->orderBy('user_id')->get(['user_id', 'role']);
+        $row->files = DB::table('retail_kv_files')->where('task_id', $task)->orderBy('id')->get(['id', 'kind', 'version', 'name', 'mime_type', 'created_at']);
         $row->history = DB::table('retail_kv_events')->where('task_id', $task)->orderBy('id')->get(['actor_id', 'type', 'details', 'created_at'])
             ->map(function (object $event): object {
                 $event->details = json_decode($event->details, true, flags: JSON_THROW_ON_ERROR);
@@ -31,6 +33,129 @@ final class PortalRetailKvController
             });
 
         return response()->json($row);
+    }
+
+    public function upload(Request $request, int $task): JsonResponse
+    {
+        return $this->sessions->transaction($request, function (array $current) use ($request, $task): JsonResponse {
+            $row = $this->visible($current)->where('id', $task)->lockForUpdate()->first();
+            abort_if($row === null, 404);
+            $data = $request->validate(['key' => ['required', 'uuid'], 'kind' => ['required', 'in:support,draft,design'], 'file' => ['required', 'file']]);
+            $actor = $current['user']->id;
+            $manager = $current['role'] === 'manager';
+            $assigned = DB::table('retail_kv_people')->where(['task_id' => $task, 'user_id' => $actor, 'role' => 'designer'])->exists();
+            abort_unless($data['kind'] === 'support' ? $manager : $assigned && $current['role'] === 'creative_designer', 403);
+            $file = $data['file'];
+            $bytes = file_get_contents($file->getRealPath());
+            abort_if($bytes === false, 422);
+            $key = ['task_id' => $task, 'upload_key' => strtolower($data['key'])];
+            $hash = hash('sha256', $bytes);
+            $existing = DB::table('retail_kv_files')->where($key)->lockForUpdate()->first();
+            if ($existing !== null) {
+                abort_unless($existing->uploader_id === $actor && $existing->kind === $data['kind'] && hash_equals($existing->content_hash, $hash)
+                    && $existing->name === $file->getClientOriginalName(), 409);
+
+                return response()->json(['id' => $existing->id, 'version' => $existing->version]);
+            }
+            abort_if(in_array($row->status, ['sent', 'cancelled'], true), 409);
+            abort_if($data['kind'] === 'draft' && $row->status !== 'pending', 409);
+            abort_if($data['kind'] === 'design' && ! in_array($row->status, ['designing', 'design_approved'], true), 409);
+            $last = DB::table('retail_kv_files')->where(['task_id' => $task, 'kind' => $data['kind']])->orderByDesc('version')->lockForUpdate()->value('version');
+            $version = 1 + (int) $last;
+            $id = DB::table('retail_kv_files')->insertGetId($key + [
+                'uploader_id' => $actor, 'kind' => $data['kind'], 'version' => $version,
+                'name' => $file->getClientOriginalName(), 'mime_type' => $file->getMimeType() ?: 'application/octet-stream',
+                'encoded_contents' => base64_encode($bytes), 'content_hash' => $hash, 'created_at' => now(),
+            ]);
+            $this->event($task, $actor, 'file_uploaded', ['file_id' => $id, 'kind' => $data['kind'], 'version' => $version]);
+
+            return response()->json(['id' => $id, 'version' => $version], 201);
+        });
+    }
+
+    public function file(Request $request, int $task, int $file): Response
+    {
+        abort_unless($this->visible($this->sessions->current($request))->where('id', $task)->exists(), 404);
+        $row = DB::table('retail_kv_files')->where('task_id', $task)->find($file);
+        abort_if($row === null, 404);
+
+        return response(base64_decode($row->encoded_contents, true), 200, [
+            'Content-Type' => $row->mime_type, 'Content-Disposition' => 'attachment',
+            'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function status(Request $request, int $task): JsonResponse
+    {
+        return $this->sessions->transaction($request, function (array $current) use ($request, $task): JsonResponse {
+            $this->leader($current);
+            $row = DB::table('retail_kv_tasks')->where('id', $task)->lockForUpdate()->first();
+            abort_if($row === null, 404);
+            $data = $request->validate([
+                'key' => ['required', 'uuid'], 'status' => ['required', 'in:pending,draft_approved,designing,design_approved,sent,cancelled'],
+                'file_id' => ['required_if:status,draft_approved,design_approved,sent', 'integer'],
+                'occurred_at' => ['required_if:status,draft_approved,design_approved,sent', 'date_format:Y-m-d H:i:s'],
+                'note' => ['required_if:status,pending,cancelled', 'nullable', 'string', 'max:1000'],
+            ]);
+            $key = strtolower($data['key']);
+            $existing = DB::table('retail_kv_events')->where(['task_id' => $task, 'type' => 'status'])->where('details->key', $key)->lockForUpdate()->first();
+            $payload = ['status' => $data['status'], 'file_id' => isset($data['file_id']) ? (int) $data['file_id'] : null,
+                'occurred_at' => $data['occurred_at'] ?? null, 'note' => $data['note'] ?? null];
+            if ($existing !== null) {
+                $saved = json_decode($existing->details, true, flags: JSON_THROW_ON_ERROR);
+                abort_unless($existing->actor_id === $current['user']->id && $saved['payload'] === $payload, 409);
+
+                return response()->json(['status' => $row->status]);
+            }
+            $allowed = match ($row->status) {
+                'pending' => ['draft_approved', 'cancelled'],
+                'draft_approved' => ['pending', 'designing', 'cancelled'],
+                'designing' => ['design_approved', 'cancelled'],
+                'design_approved' => ['designing', 'design_approved', 'sent', 'cancelled'],
+                default => [],
+            };
+            abort_unless(in_array($payload['status'], $allowed, true), 409);
+            abort_if($row->status === 'design_approved' && $payload['status'] === 'designing' && ! filled($payload['note']), 422);
+            $changes = ['status' => $payload['status'], 'updated_at' => now()];
+            if (in_array($payload['status'], ['draft_approved', 'design_approved', 'sent'], true)) {
+                $kind = $payload['status'] === 'draft_approved' ? 'draft' : 'design';
+                $file = DB::table('retail_kv_files')->where(['task_id' => $task, 'kind' => $kind])->orderByDesc('version')->lockForUpdate()->first();
+                abort_unless($file !== null && $file->id === $payload['file_id'], 409);
+                abort_if($payload['occurred_at'] < $file->created_at || $payload['occurred_at'] > now()->toDateTimeString(), 422);
+                if ($payload['status'] === 'design_approved') {
+                    $changes['approved_file_id'] = $file->id;
+                }
+                if ($payload['status'] === 'sent') {
+                    abort_unless($row->approved_file_id === $file->id, 409);
+                    $approval = DB::table('retail_kv_events')->where(['task_id' => $task, 'type' => 'status'])
+                        ->where('details->payload->status', 'design_approved')->orderByDesc('id')->lockForUpdate()->first();
+                    $approvedAt = $approval === null ? null : json_decode($approval->details, true, flags: JSON_THROW_ON_ERROR)['payload']['occurred_at'];
+                    abort_unless($approvedAt !== null && $payload['occurred_at'] >= $approvedAt, 409);
+                    $changes['sent_at'] = $payload['occurred_at'];
+                }
+            }
+            DB::table('retail_kv_tasks')->where('id', $task)->update($changes);
+            $this->event($task, $current['user']->id, 'status', ['key' => $key, 'from' => $row->status, 'payload' => $payload]);
+
+            return response()->json(['status' => $payload['status']]);
+        });
+    }
+
+    public function deadline(Request $request, int $task): JsonResponse
+    {
+        return $this->sessions->transaction($request, function (array $current) use ($request, $task): JsonResponse {
+            $this->leader($current);
+            $row = DB::table('retail_kv_tasks')->where('id', $task)->lockForUpdate()->first();
+            abort_if($row === null, 404);
+            abort_if(in_array($row->status, ['sent', 'cancelled'], true), 409);
+            $data = $request->validate(['deadline' => ['required', 'date_format:Y-m-d'], 'note' => ['required', 'string', 'max:1000']]);
+            if ($row->deadline !== $data['deadline']) {
+                DB::table('retail_kv_tasks')->where('id', $task)->update(['deadline' => $data['deadline'], 'updated_at' => now()]);
+                $this->event($task, $current['user']->id, 'deadline_changed', ['previous' => $row->deadline, 'current' => $data['deadline'], 'note' => $data['note']]);
+            }
+
+            return response()->json(['deadline' => $data['deadline']]);
+        });
     }
 
     public function store(Request $request): JsonResponse
@@ -98,12 +223,18 @@ final class PortalRetailKvController
     private function visible(array $current): Builder
     {
         abort_unless($current['state'] === 'completed', 403);
-        $query = DB::table('retail_kv_tasks')->select(['id', 'store_id', 'vendor_id', 'title', 'vendor_pic', 'deadline', 'status', 'created_at']);
+        $query = DB::table('retail_kv_tasks')->select(['id', 'store_id', 'vendor_id', 'title', 'vendor_pic', 'deadline', 'status', 'sent_at', 'created_at']);
         if (! in_array($current['role'], PortalSession::CREATIVE_LEADERS, true)) {
-            $query->whereIn('id', DB::table('retail_kv_people')->where('user_id', $current['user']->id)->select('task_id'));
+            $query->whereIn('id', DB::table('retail_kv_people')->where('user_id', $current['user']->id)
+                ->whereIn('role', $current['role'] === 'creative_designer' ? ['designer', 'cc'] : ['cc'])->select('task_id'));
         }
 
         return $query;
+    }
+
+    private function leader(array $current): void
+    {
+        abort_unless($current['state'] === 'completed' && in_array($current['role'], PortalSession::CREATIVE_LEADERS, true), 403);
     }
 
     private function manager(array $current): int
