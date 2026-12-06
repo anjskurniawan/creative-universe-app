@@ -187,6 +187,7 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('first', 'GET', '/api/portal/onboarding')->assertOk()->assertJsonPath('destination', '/api/portal/home');
         $this->assertNotSame($old, $this->browsers['first'][config('session.cookie')]);
         $this->requestFrom('first', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('role', 'manager');
+        $this->requestFrom('first', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('creative_applications.pending_count', 2);
         $this->approve('first', $second, 'spv')->assertForbidden();
         $this->approve('admin', $second, 'manager')->assertConflict();
         $this->approve('admin', $second, 'spv')->assertOk();

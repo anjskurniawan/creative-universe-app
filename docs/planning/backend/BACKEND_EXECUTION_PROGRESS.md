@@ -112,6 +112,8 @@ Daftar Messages kini memilih kontak dari peserta support/Design yang masih ditug
 
 Jalur kirim pesan support kini memilih penerima langsung dari pasangan pelapor/penanggung jawab tiket terkini. Peserta historis tidak lagi terpilih sebagai penerima notifikasi setelah handoff/reopen. Referensi MAIN-02 dan Help and Support. Pint serta tes tiket/direct chat lulus **2 tes / 155 asersi** pada PHP 8.5.13. G02 tetap **IN PROGRESS**.
 
+Home Admin/Pimpinan menyertakan hitungan permohonan Creative pending dan tujuan antrean dari query onboarding yang sama, tanpa menyalin status pengajuan. Referensi MAIN-01 dan Home/Navigasi Portal. Pint dan tes persetujuan/onboarding lulus **2 tes / 64 asersi** pada PHP 8.5.13. G02 tetap **IN PROGRESS**.
+
 ### G06 checkpoint KV Management
 
 Baseline `0d004d5`. Implementasi awal membuat task KV pada cabang dan vendor yang tersedia, memilih Designer aktif, mengelola CC, memeriksa akses terbaru dan menyimpan histori. Retry pembuatan dengan UUID yang sama idempoten. Tes terarah `vendor/bin/phpunit --do-not-cache-result --filter test_retail_kv_creation` lulus 1 tes / 25 asersi pada PHP 8.5.13. G06 tetap IN PROGRESS. Selanjutnya selesaikan pembuatan cabang atomik, file dan versi, transisi/ACC, deadline, laporan performa, integrasi Branding, dan regresi goal.

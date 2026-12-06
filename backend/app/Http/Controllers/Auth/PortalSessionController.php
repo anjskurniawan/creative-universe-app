@@ -143,6 +143,8 @@ final class PortalSessionController
         if (in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true)) {
             $home['support_queue'] = '/api/portal/support/tickets/queue';
             $home['support_summary'] = '/api/portal/support/tickets/summary';
+            $home['creative_applications'] = ['pending_count' => $this->access->pendingCreativeApplications()->count(),
+                'destination' => route('portal.creative-approvals', absolute: false)];
             $home['login_ticket_queue'] = route('portal.support.login-queue', absolute: false);
         }
         if ($current['role'] === 'admin') {
