@@ -76,6 +76,14 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('member', 'POST', "/api/portal/notifications/$notification/open")->assertOk()->assertJsonPath('destination', "$root/$id");
         $this->requestFrom('member', 'POST', "/api/portal/messages/conversations/$conversation/messages", ['client_send_id' => (string) Str::uuid(), 'body' => 'After closure'])->assertForbidden();
         $this->requestFrom('member', 'GET', "$root/$id")->assertOk()->assertJsonPath('history.3.public_note', 'Synthetic resolution');
+        $this->artisan('dev:provision-admin support-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
+        $this->login('support', 'support-admin');
+        $assignee = DB::table('auth_identities')->where('username', 'support-admin')->value('user_id');
+        $assignment = ['key' => (string) Str::uuid(), 'action' => 'reopen', 'assignee_id' => $assignee, 'reason' => 'Same issue', 'summary' => 'Continue investigation'];
+        $this->requestFrom('admin', 'POST', "$root/$id/assignment", $assignment)->assertOk()->assertJsonPath('conversation_id', $conversation);
+        $this->requestFrom('admin', 'POST', "$root/$id/assignment", $assignment)->assertOk();
+        $this->requestFrom('admin', 'GET', "/api/portal/messages/conversations/$conversation/messages")->assertNotFound();
+        $this->requestFrom('support', 'POST', "/api/portal/messages/conversations/$conversation/messages", ['client_send_id' => (string) Str::uuid(), 'body' => 'Reopened'])->assertCreated();
         $this->assertDatabaseCount('fixture_support_tickets', 0);
     }
 

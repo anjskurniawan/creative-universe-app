@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Notifications\PortalNotificationStore;
+use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -149,6 +150,38 @@ final class PortalSupportController
             $this->notifications->supportEvent($ticket, $event, $row->reporter_user_id);
 
             return response()->json(['conversation_id' => $conversation], 201);
+        });
+    }
+
+    public function assign(Request $request, int $ticket): JsonResponse
+    {
+        return $this->sessions->transaction($request, function (array $current) use ($request, $ticket): JsonResponse {
+            abort_unless($current['state'] === 'completed' && $current['role'] === 'admin', 403);
+            $input = $request->validate(['key' => ['required', 'uuid'], 'action' => ['required', Rule::in(['handoff', 'reopen'])],
+                'assignee_id' => ['required', 'integer', 'min:1'], 'reason' => ['required', 'string', 'max:1000'], 'summary' => ['required', 'string', 'max:4000']]);
+            $input['key'] = strtolower($input['key']);
+            $hash = hash('sha256', json_encode($input, JSON_THROW_ON_ERROR));
+            $row = DB::table('support_tickets')->where('id', $ticket)->lockForUpdate()->first();
+            abort_if($row === null, 404);
+            $previous = DB::table('support_events')->where(['ticket_id' => $ticket, 'action_key' => $input['key']])->first();
+            if ($previous !== null) {
+                abort_unless($previous->actor_id === $current['user']->id && $previous->action_kind === $input['action'] && $previous->payload_hash === $hash, 409);
+
+                return response()->json(['conversation_id' => $row->conversation_id]);
+            }
+            abort_unless($row->conversation_id !== null && ($input['action'] === 'reopen' ? $row->status === 'resolved' : in_array($row->status, ['processing', 'waiting'], true)), 409);
+            $assignee = (int) $input['assignee_id'];
+            abort_if($assignee === $row->reporter_user_id, 403);
+            abort_unless(app(PortalAccountAccess::class)->activeAccounts()->where('users.id', $assignee)
+                ->whereIn('user_roles.role', ['admin', ...PortalSession::CREATIVE_LEADERS])->exists(), 422);
+            DB::table('conversation_members')->insertOrIgnore(['conversation_id' => $row->conversation_id, 'user_id' => $assignee]);
+            DB::table('support_tickets')->where('id', $ticket)->update(['status' => 'processing', 'assignee_user_id' => $assignee, 'waiting_after_message_id' => null, 'updated_at' => now()]);
+            $event = DB::table('support_events')->insertGetId(['ticket_id' => $ticket, 'actor_id' => $current['user']->id, 'status' => 'processing',
+                'action_key' => $input['key'], 'action_kind' => $input['action'], 'payload_hash' => $hash,
+                'note' => json_encode(['previous_assignee' => $row->assignee_user_id, 'assignee' => $assignee, 'reason' => $input['reason'], 'summary' => $input['summary']], JSON_THROW_ON_ERROR), 'created_at' => now()]);
+            $this->notifications->supportEvent($ticket, $event, $assignee);
+
+            return response()->json(['conversation_id' => $row->conversation_id]);
         });
     }
 }

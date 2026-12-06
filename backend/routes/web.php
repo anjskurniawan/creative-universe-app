@@ -138,6 +138,7 @@ Route::prefix('api/portal/support/tickets')->middleware(RequireDevelopmentAdmin:
         Route::get('{ticket}', 'show')->whereNumber('ticket');
         Route::post('{ticket}/claim', 'claim')->whereNumber('ticket');
         Route::patch('{ticket}/status', 'status')->whereNumber('ticket');
+        Route::post('{ticket}/assignment', 'assign')->whereNumber('ticket');
     });
 
 Route::prefix('api/portal/notifications')->name('portal.notifications.')
