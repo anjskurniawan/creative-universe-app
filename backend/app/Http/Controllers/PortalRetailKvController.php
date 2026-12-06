@@ -309,7 +309,9 @@ final class PortalRetailKvController
             $this->validatePeople($assignees, $cc);
             if (isset($data['branch'])) {
                 $result = $this->stores->createBranch($data['branch'], $actor);
-                abort_if($result->getStatusCode() === 409, 409, 'Review the existing stores before creating the task.');
+                if ($result->getStatusCode() === 409) {
+                    return $result;
+                }
                 $values['store_id'] = $result->getData()->id;
             }
             $id = DB::table('retail_kv_tasks')->insertGetId($key + $values + ['fingerprint' => $fingerprint, 'created_at' => now(), 'updated_at' => now()]);

@@ -1230,6 +1230,12 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $newTask = $this->requestFrom('manager', 'POST', $root, $newBranch)->assertCreated()->json('id');
         $this->requestFrom('manager', 'POST', $root, $newBranch)->assertOk()->assertJsonPath('id', $newTask);
         $this->assertDatabaseHas('retail_stores', ['name' => 'New KV branch']);
+        $ambiguous = [
+            'key' => (string) Str::uuid(), 'vendor_id' => $vendor, 'assignees' => [$designer],
+            'branch' => ['key' => (string) Str::uuid(), 'name' => 'New KV branch', 'location' => 'Another city'],
+        ];
+        $this->requestFrom('manager', 'POST', $root, $ambiguous)->assertConflict()->assertJsonPath('candidates.0.name', 'New KV branch');
+        $this->assertDatabaseMissing('retail_stores', ['name' => 'New KV branch', 'location' => 'Another city']);
         $invalid = ['key' => (string) Str::uuid(), 'assignees' => [$cc], 'branch' => ['key' => (string) Str::uuid(), 'name' => 'Rollback branch', 'location' => 'Solo']] + $newBranch;
         $this->requestFrom('manager', 'POST', $root, $invalid)->assertUnprocessable();
         $this->assertDatabaseMissing('retail_stores', ['name' => 'Rollback branch']);
