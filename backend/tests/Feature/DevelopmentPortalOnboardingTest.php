@@ -84,6 +84,11 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('admin', 'POST', "$root/$id/assignment", $assignment)->assertOk();
         $this->requestFrom('admin', 'GET', "/api/portal/messages/conversations/$conversation/messages")->assertNotFound();
         $this->requestFrom('support', 'POST', "/api/portal/messages/conversations/$conversation/messages", ['client_send_id' => (string) Str::uuid(), 'body' => 'Reopened'])->assertCreated();
+        $handoff = ['key' => (string) Str::uuid(), 'reason' => 'Need assistance', 'summary' => 'Synthetic handoff summary'];
+        $event = $this->requestFrom('support', 'POST', "$root/$id/handoff-request", $handoff)->assertCreated()->json('id');
+        $this->requestFrom('support', 'POST', "$root/$id/handoff-request", $handoff)->assertOk()->assertJsonPath('id', $event);
+        $this->requestFrom('member', 'POST', "$root/$id/handoff-request", $handoff)->assertForbidden();
+        $this->assertDatabaseHas('support_tickets', ['id' => $id, 'assignee_user_id' => $assignee, 'status' => 'processing']);
         $this->assertDatabaseCount('fixture_support_tickets', 0);
     }
 

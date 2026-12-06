@@ -72,9 +72,9 @@ final class PortalNotificationStore
         $this->publish("retail:$task:event:$event", self::RETAIL_KV_UPDATED, (string) $task, $recipients);
     }
 
-    public function supportEvent(int $ticket, int $event, int $recipient): void
+    public function supportEvent(int $ticket, int $event, int|array $recipient): void
     {
-        $this->publish("support:$ticket:event:$event", self::SUPPORT_UPDATED, (string) $ticket, [$recipient]);
+        $this->publish("support:$ticket:event:$event", self::SUPPORT_UPDATED, (string) $ticket, (array) $recipient);
     }
 
     private function publish(string $key, string $type, string $target, array $recipients, bool $signal = true): void

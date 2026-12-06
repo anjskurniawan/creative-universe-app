@@ -184,4 +184,32 @@ final class PortalSupportController
             return response()->json(['conversation_id' => $row->conversation_id]);
         });
     }
+
+    public function requestHandoff(Request $request, int $ticket): JsonResponse
+    {
+        return $this->sessions->transaction($request, function (array $current) use ($request, $ticket): JsonResponse {
+            abort_unless($current['state'] === 'completed' && $this->staff($current), 403);
+            $row = DB::table('support_tickets')->where('id', $ticket)->lockForUpdate()->first();
+            abort_if($row === null, 404);
+            abort_unless($row->assignee_user_id === $current['user']->id, 403);
+            $input = $request->validate(['key' => ['required', 'uuid'], 'reason' => ['required', 'string', 'max:1000'], 'summary' => ['required', 'string', 'max:4000']]);
+            $input['key'] = strtolower($input['key']);
+            $hash = hash('sha256', json_encode($input, JSON_THROW_ON_ERROR));
+            $previous = DB::table('support_events')->where(['ticket_id' => $ticket, 'action_key' => $input['key']])->first();
+            if ($previous !== null) {
+                abort_unless($previous->actor_id === $current['user']->id && $previous->action_kind === 'handoff_request' && $previous->payload_hash === $hash, 409);
+
+                return response()->json(['id' => $previous->id]);
+            }
+            abort_unless(in_array($row->status, ['processing', 'waiting'], true), 409);
+            $event = DB::table('support_events')->insertGetId(['ticket_id' => $ticket, 'actor_id' => $current['user']->id, 'status' => $row->status,
+                'action_key' => $input['key'], 'action_kind' => 'handoff_request', 'payload_hash' => $hash,
+                'note' => json_encode(['reason' => $input['reason'], 'summary' => $input['summary']], JSON_THROW_ON_ERROR), 'created_at' => now()]);
+            $admins = app(PortalAccountAccess::class)->activeAccounts()->where('user_roles.role', 'admin')
+                ->where('users.id', '<>', $current['user']->id)->pluck('users.id')->all();
+            $this->notifications->supportEvent($ticket, $event, $admins);
+
+            return response()->json(['id' => $event], 201);
+        });
+    }
 }
