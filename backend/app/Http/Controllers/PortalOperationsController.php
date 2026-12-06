@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Portal\PortalDatabaseHealth;
 use App\Services\Portal\PortalSession;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -11,6 +12,16 @@ use Illuminate\Validation\Rule;
 final class PortalOperationsController
 {
     public function __construct(private PortalSession $sessions) {}
+
+    public function health(Request $request, PortalDatabaseHealth $health): JsonResponse
+    {
+        $current = $this->sessions->current($request);
+        abort_unless($current['state'] === 'completed' && $current['role'] === 'admin' && $current['provider'] === 'local', 403);
+
+        return response()->json(['database' => $request->isMethod('post') ? $health->check($current['user']->id) : $health->latest(),
+            'doran' => ['status' => 'not_checked'], 'scheduler' => ['status' => 'not_checked'],
+            'backup' => ['status' => 'not_checked'], 'restore' => ['status' => 'not_checked']]);
+    }
 
     public function activity(Request $request): JsonResponse
     {

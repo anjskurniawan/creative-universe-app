@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Mockery;
@@ -478,6 +479,11 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('admin', 'GET', "/api/portal/operations/activity?target_id=$id&action=local_password_reset")->assertOk()
             ->assertJsonPath('total', 1)->assertJsonPath('data.0.target_id', $id)->assertJsonMissingPath('data.0.password_hash');
         $this->requestFrom('member', 'GET', '/api/portal/operations/activity')->assertForbidden();
+        Storage::fake('local');
+        $this->requestFrom('admin', 'GET', '/api/portal/operations/database-health')->assertOk()->assertJsonPath('database.status', 'not_checked');
+        $this->requestFrom('admin', 'POST', '/api/portal/operations/database-health')->assertOk()->assertJsonPath('database.status', 'healthy');
+        $this->requestFrom('admin', 'GET', '/api/portal/operations/database-health')->assertOk()->assertJsonPath('database.status', 'healthy')->assertJsonPath('doran.status', 'not_checked');
+        $this->requestFrom('member', 'POST', '/api/portal/operations/database-health')->assertForbidden();
         $this->requestFrom('admin', 'GET', "/api/portal/operations/activity?source=authentication&target_id=$id&action=dev_password_reset")->assertOk()
             ->assertJsonPath('total', 1)->assertJsonPath('data.0.source', 'authentication')->assertJsonPath('data.0.actor_id', null);
     }

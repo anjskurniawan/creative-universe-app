@@ -151,6 +151,9 @@ Route::get('api/portal/support/guides', [PortalSupportController::class, 'guides
 Route::get('api/portal/operations/activity', [PortalOperationsController::class, 'activity'])
     ->middleware(RequireDevelopmentAdmin::class.':app.development_portal');
 
+Route::match(['get', 'post'], 'api/portal/operations/database-health', [PortalOperationsController::class, 'health'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal');
+
 Route::prefix('api/portal/notifications')->name('portal.notifications.')
     ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
     ->controller(PortalNotificationController::class)->group(function () {
