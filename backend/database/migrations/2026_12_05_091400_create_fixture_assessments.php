@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -18,7 +19,8 @@ return new class extends Migration
             $table->foreignId('user_id')->constrained('users')->restrictOnDelete();
             $table->string('period', 7);
             $table->unsignedInteger('revision')->default(0);
-            $table->json('scores')->default('{}');
+            $defaultScores = DB::connection()->getDriverName() === 'mysql' ? DB::raw('(JSON_OBJECT())') : '{}';
+            $table->json('scores')->default($defaultScores);
             $table->json('correction')->nullable();
             $table->unique(['user_id', 'period']);
         });

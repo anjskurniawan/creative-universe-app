@@ -9,8 +9,9 @@ return new class extends Migration
 {
     public function up(): void
     {
-        if (DB::connection()->getDriverName() !== 'sqlite') {
-            throw new LogicException('Portal session schema requires separate verification on non-SQLite databases.');
+        $driver = DB::connection()->getDriverName();
+        if (! in_array($driver, ['sqlite', 'mysql'], true)) {
+            throw new LogicException('Portal session schema requires SQLite or MySQL with enforced CHECK constraints.');
         }
 
         Schema::create('user_roles', function (Blueprint $table) {
@@ -19,7 +20,10 @@ return new class extends Migration
             $table->boolean('access_enabled')->default(false);
         });
 
-        DB::statement(<<<'SQL'
+        if ($driver === 'mysql') {
+            $this->createMysqlDeviceRegistry();
+        } else {
+            DB::statement(<<<'SQL'
             CREATE TABLE account_device_sessions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL REFERENCES users(id),
@@ -35,6 +39,7 @@ return new class extends Migration
                     OR (slot IS NULL AND revoked_at IS NOT NULL))
             )
             SQL);
+        }
 
         Schema::create('auth_audit_events', function (Blueprint $table) {
             $table->id();
@@ -43,6 +48,30 @@ return new class extends Migration
             $table->string('reason_code', 32);
             $table->timestamp('created_at');
         });
+    }
+
+    private function createMysqlDeviceRegistry(): void
+    {
+        Schema::create('account_device_sessions', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id')->constrained();
+            // A string lets MySQL reject invalid slot values before integer coercion.
+            $table->string('slot', 8)->nullable()->collation('utf8mb4_0900_bin');
+            $table->char('token_hash', 64)->unique()->collation('utf8mb4_0900_bin');
+            $table->string('provider', 20);
+            $table->string('device_label', 80);
+            $table->dateTime('created_at');
+            $table->dateTime('last_activity_at');
+            $table->dateTime('revoked_at')->nullable();
+            $table->unique(['user_id', 'slot']);
+        });
+        DB::statement(<<<'SQL'
+            ALTER TABLE account_device_sessions
+                ADD CONSTRAINT device_sessions_slot_check CHECK (
+                    (slot IS NOT NULL AND CHAR_LENGTH(slot) = 1 AND slot IN ('1', '2', '3', '4') AND revoked_at IS NULL)
+                    OR (slot IS NULL AND revoked_at IS NOT NULL)
+                )
+            SQL);
     }
 
     public function down(): void
