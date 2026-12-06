@@ -152,6 +152,7 @@ Route::prefix('api/portal/odcs/design/requests/{design}')->where(['design' => '[
         Route::get('outputs', 'outputs');
         Route::post('outputs', 'submitOutput');
         Route::post('review-spv', 'review');
+        Route::post('review-orderer', 'reviewOrderer');
         Route::get('timing', 'timing');
     });
 

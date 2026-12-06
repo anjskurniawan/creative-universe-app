@@ -75,7 +75,7 @@ final class PortalDesignRequestController
             ]);
             $this->storeBrief($id, 1, $owner, $row->title, $row->brief, $row->reference_links);
             $this->record($id, 1, $owner, 'submitted');
-            $this->notifications->designBrief($id, 1, PortalNotificationStore::DESIGN_BRIEF_READY, $row->designer_id);
+            $this->notifications->designEvent($id, 1, PortalNotificationStore::DESIGN_BRIEF_READY, $row->designer_id);
 
             return $this->result($this->find($id), 201);
         });
@@ -105,7 +105,7 @@ final class PortalDesignRequestController
             abort_unless($row->status === 'pending', 409);
             DB::table('design_requests')->where('id', $design)->update(['status' => 'returned']);
             $this->record($design, $row->brief_version, $row->designer_id, 'returned', $input['reason']);
-            $this->notifications->designBrief($design, $row->brief_version, PortalNotificationStore::DESIGN_BRIEF_RETURNED, $row->user_id);
+            $this->notifications->designEvent($design, $row->brief_version, PortalNotificationStore::DESIGN_BRIEF_RETURNED, $row->user_id);
 
             return $this->result($this->find($design));
         });
@@ -142,7 +142,7 @@ final class PortalDesignRequestController
                 'target_date' => $target, 'submitted_at' => now(),
             ]);
             $this->record($design, $version, $owner, 'resubmitted');
-            $this->notifications->designBrief($design, $version, PortalNotificationStore::DESIGN_BRIEF_READY, $row->designer_id);
+            $this->notifications->designEvent($design, $version, PortalNotificationStore::DESIGN_BRIEF_READY, $row->designer_id);
 
             return $this->result($this->find($design));
         });
@@ -213,7 +213,7 @@ final class PortalDesignRequestController
                 'conversation_id' => $conversation, 'accepted_at' => now(),
             ]);
             $this->record($design, $row->brief_version, $row->designer_id, 'accepted');
-            $this->notifications->designBrief($design, $row->brief_version, PortalNotificationStore::DESIGN_BRIEF_ACCEPTED, $row->user_id);
+            $this->notifications->designEvent($design, $row->brief_version, PortalNotificationStore::DESIGN_BRIEF_ACCEPTED, $row->user_id);
 
             return $this->result($this->find($design));
         });

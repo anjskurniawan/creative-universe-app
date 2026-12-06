@@ -692,6 +692,35 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('owner', 'GET', "$first/outputs")->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.version', 2);
         $this->requestFrom('designer', 'POST', "$second/start")->assertOk()->assertJsonPath('sla_due_at', $secondDue);
         $this->assertSame(1, DB::table('design_work_sessions')->whereNotNull('active_designer_id')->count());
+
+        $this->requestFrom('owner', 'GET', "$first/outputs")->assertOk()
+            ->assertJsonPath('data.0.orderer_due_at', '2026-12-05 02:00:00');
+        $minor = ['version' => 2, 'decision' => 'revise', 'revision_kind' => 'minor', 'reason' => 'Adjust spacing'];
+        $this->requestFrom('designer', 'POST', "$first/review-orderer", $minor)->assertNotFound();
+        $this->requestFrom('owner', 'POST', "$first/review-orderer", ['version' => 1] + $minor)->assertNotFound();
+        $this->requestFrom('owner', 'POST', "$first/review-orderer", array_diff_key($minor, ['revision_kind' => true]))->assertUnprocessable();
+        $this->requestFrom('owner', 'POST', "$first/review-orderer", $minor)->assertOk()->assertJsonPath('status', 'minor_estimate')
+            ->assertJsonPath('first_delivered_version', 2);
+        $this->requestFrom('owner', 'POST', "$first/review-orderer", $minor)->assertOk();
+        $this->requestFrom('owner', 'POST', "$first/review-orderer", ['reason' => 'Changed request'] + $minor)->assertConflict();
+        $this->requestFrom('designer', 'GET', "$first/outputs")->assertOk()->assertJsonPath('data.0.orderer_outcome', 'minor_in_quota');
+        $this->assertDatabaseCount('design_orderer_reviews', 1);
+        $this->assertDatabaseHas('notifications', ['event_key' => "design:$firstId:2:design_output_decided", 'target' => (string) $firstId]);
+
+        $this->requestFrom('designer', 'POST', "$second/outputs", ['key' => (string) Str::uuid(), 'output' => 'Second result'])->assertCreated();
+        $approve = ['version' => 1, 'decision' => 'approve'];
+        $this->requestFrom('spv', 'POST', "$second/review-spv", $approve)->assertOk();
+        $third = $queue('demo-short');
+        $this->requestFrom('designer', 'POST', "$third/start")->assertOk();
+        $this->requestFrom('designer', 'POST', "$third/outputs", ['key' => (string) Str::uuid(), 'output' => 'Third result'])->assertCreated();
+        $this->requestFrom('spv', 'POST', "$third/review-spv", $approve)->assertOk();
+        $this->requestFrom('owner', 'POST', "$third/review-orderer", $approve)->assertOk()->assertJsonPath('status', 'handoff');
+        $this->travel(24)->hours();
+        $this->login('owner', 'employee-three');
+        $this->requestFrom('owner', 'POST', "$second/review-orderer", $approve)->assertConflict();
+        $this->requestFrom('owner', 'GET', "$second/timing")->assertOk()->assertJsonPath('status', 'orderer_review');
+        $this->requestFrom('owner', 'POST', "$third/review-orderer", $approve)->assertOk()->assertJsonPath('status', 'handoff');
+        $this->assertDatabaseCount('design_orderer_reviews', 2);
     }
 
     private function setUpPortal(): void

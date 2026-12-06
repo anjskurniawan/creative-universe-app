@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Design\PortalDesignPlanning;
 use App\Services\Design\PortalDesignRequestAccess;
+use App\Services\Notifications\PortalNotificationStore;
 use App\Services\Portal\PortalSession;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -12,7 +13,12 @@ use Illuminate\Support\Facades\DB;
 
 final class PortalDesignWorkController
 {
-    public function __construct(private PortalSession $sessions, private PortalDesignRequestAccess $access, private PortalDesignPlanning $planning) {}
+    public function __construct(
+        private PortalSession $sessions,
+        private PortalDesignRequestAccess $access,
+        private PortalDesignPlanning $planning,
+        private PortalNotificationStore $notifications,
+    ) {}
 
     public function start(Request $request, int $design): JsonResponse
     {
@@ -47,7 +53,7 @@ final class PortalDesignWorkController
             $input = $request->validate(['key' => ['required', 'uuid'], 'output' => ['required', 'string', 'max:10000']]);
             $key = strtolower($input['key']);
             $outputs = DB::table('design_outputs')->where('design_request_id', $design);
-            $existing = (clone $outputs)->where('submit_key', $key)->first();
+            $existing = (clone $outputs)->where('submit_key', $key)->lockForUpdate()->first();
             if ($existing !== null) {
                 abort_unless($existing->author_id === $task->designer_id && $existing->output === $input['output'], 409);
 
@@ -56,7 +62,7 @@ final class PortalDesignWorkController
             abort_unless($task->status === 'working', 409);
             $active = DB::table('design_work_sessions')->where(['design_request_id' => $design, 'active_designer_id' => $task->designer_id])->first();
             abort_if($active === null, 409);
-            $version = 1 + (int) $outputs->max('version');
+            $version = 1 + (int) $outputs->orderByDesc('version')->lockForUpdate()->value('version');
             $at = now();
             DB::table('design_outputs')->insert([
                 'design_request_id' => $design, 'version' => $version, 'author_id' => $task->designer_id,
@@ -73,7 +79,7 @@ final class PortalDesignWorkController
     {
         return $this->sessions->transaction($request, function (array $current) use ($request, $design): JsonResponse {
             abort_unless($current['state'] === 'completed' && $current['role'] === 'spv', 403);
-            $task = $this->task($design);
+            $task = $this->task($design, lock: true);
             $reviewer = $current['user']->id;
             $input = $request->validate([
                 'version' => ['required', 'integer', 'min:1'], 'decision' => ['required', 'in:approve,revise'],
@@ -82,14 +88,15 @@ final class PortalDesignWorkController
             $version = (int) $input['version'];
             $reason = $input['reason'] ?? null;
             $key = ['design_request_id' => $design, 'version' => $version];
-            abort_unless(DB::table('design_outputs')->where($key)->exists(), 404);
-            $existing = DB::table('design_output_reviews')->where($key)->first();
+            abort_if(DB::table('design_outputs')->where($key)->lockForUpdate()->value('version') === null, 404);
+            $existing = DB::table('design_output_reviews')->where($key)->lockForUpdate()->first();
             if ($existing !== null) {
                 abort_unless($existing->reviewer_id === $reviewer && $existing->decision === $input['decision'] && $existing->reason === $reason, 409);
 
                 return $this->state($task, $version);
             }
-            abort_unless($task->status === 'spv_review' && (int) DB::table('design_outputs')->where('design_request_id', $design)->max('version') === $version, 409);
+            $latest = DB::table('design_outputs')->where('design_request_id', $design)->orderByDesc('version')->lockForUpdate()->value('version');
+            abort_unless($task->status === 'spv_review' && $latest === $version, 409);
             $at = now();
             DB::table('design_output_reviews')->insert($key + [
                 'reviewer_id' => $reviewer, 'decision' => $input['decision'], 'reason' => $reason, 'reviewed_at' => $at,
@@ -99,6 +106,7 @@ final class PortalDesignWorkController
                 if ($task->first_delivered_at === null) {
                     $changes += ['first_delivered_at' => $at, 'first_delivered_version' => $version];
                 }
+                $this->notifications->designEvent($design, $version, PortalNotificationStore::DESIGN_OUTPUT_READY, $task->user_id);
             } else {
                 $changes = ['status' => 'spv_revision'];
                 $this->pauseForRevision($task->designer_id, $design);
@@ -109,13 +117,70 @@ final class PortalDesignWorkController
         });
     }
 
+    public function reviewOrderer(Request $request, int $design): JsonResponse
+    {
+        return $this->sessions->transaction($request, function (array $current) use ($request, $design): JsonResponse {
+            abort_unless($current['state'] === 'completed', 403);
+            $task = $this->task($design, lock: true);
+            $reviewer = $current['user']->id;
+            abort_unless($task->user_id === $reviewer, 404);
+            $input = $request->validate([
+                'version' => ['required', 'integer', 'min:1'],
+                'decision' => ['required', 'in:approve,revise'],
+                'revision_kind' => ['missing_unless:decision,revise', 'required_if:decision,revise', 'in:minor,major'],
+                'reason' => ['missing_unless:decision,revise', 'required_if:decision,revise', 'string', 'max:4000'],
+            ]);
+            $version = (int) $input['version'];
+            $key = ['design_request_id' => $design, 'version' => $version];
+            $approved = DB::table('design_output_reviews')->where($key)->where('decision', 'approve')->lockForUpdate()->first();
+            abort_if($approved === null, 404);
+            $decision = $input['decision'];
+            $kind = $input['revision_kind'] ?? null;
+            $reason = $input['reason'] ?? null;
+            $reviews = DB::table('design_orderer_reviews')->where('design_request_id', $design);
+            $existing = (clone $reviews)->where('version', $version)->lockForUpdate()->first();
+            if ($existing !== null) {
+                abort_unless($existing->reviewer_id === $reviewer && $existing->decision === $decision
+                    && $existing->revision_kind === $kind && $existing->reason === $reason, 409);
+
+                return $this->state($task, $version);
+            }
+            $latest = DB::table('design_outputs')->where('design_request_id', $design)->orderByDesc('version')->lockForUpdate()->value('version');
+            abort_unless($task->status === 'orderer_review' && $version === $latest, 409);
+            $at = CarbonImmutable::now('UTC');
+            abort_if($at->greaterThanOrEqualTo($this->ordererDeadline($approved->reviewed_at)), 409, 'The orderer review window has expired.');
+
+            $outcome = 'approved';
+            $status = 'handoff';
+            if ($decision === 'revise') {
+                $minorUsed = (clone $reviews)->where('outcome', 'minor_in_quota')->lockForUpdate()->get(['version'])->count();
+                $outcome = match (true) {
+                    $kind === 'major' => 'major_scope',
+                    $minorUsed < $task->revision_limit => 'minor_in_quota',
+                    default => 'minor_over_quota',
+                };
+                $status = $outcome === 'minor_in_quota' ? 'minor_estimate' : 'replacement';
+            }
+            DB::table('design_orderer_reviews')->insert($key + [
+                'reviewer_id' => $reviewer, 'decision' => $decision, 'revision_kind' => $kind,
+                'reason' => $reason, 'outcome' => $outcome, 'reviewed_at' => $at,
+            ]);
+            DB::table('design_requests')->where('id', $design)->update(['status' => $status]);
+            $this->notifications->designEvent($design, $version, PortalNotificationStore::DESIGN_OUTPUT_DECIDED, $task->designer_id);
+
+            return $this->state($this->task($design, lock: true), $version);
+        });
+    }
+
     public function outputs(Request $request, int $design): JsonResponse
     {
         $current = $this->sessions->current($request);
         $task = $this->readable($current, $design);
         $outputs = DB::table('design_outputs as outputs')->where('outputs.design_request_id', $design)
             ->leftJoin('design_output_reviews as reviews', fn ($join) => $join->on('reviews.design_request_id', '=', 'outputs.design_request_id')
-                ->on('reviews.version', '=', 'outputs.version'));
+                ->on('reviews.version', '=', 'outputs.version'))
+            ->leftJoin('design_orderer_reviews as orderer', fn ($join) => $join->on('orderer.design_request_id', '=', 'outputs.design_request_id')
+                ->on('orderer.version', '=', 'outputs.version'));
         if ($current['user']->id === $task->user_id) {
             $outputs->where('reviews.decision', 'approve');
         }
@@ -123,7 +188,18 @@ final class PortalDesignWorkController
         return response()->json($outputs->orderByDesc('outputs.version')->paginate(25, [
             'outputs.version', 'outputs.author_id', 'outputs.output', 'outputs.submitted_at',
             'reviews.decision', 'reviews.reviewed_at',
-        ]));
+            'orderer.decision as orderer_decision', 'orderer.revision_kind', 'orderer.reason as orderer_reason',
+            'orderer.outcome as orderer_outcome', 'orderer.reviewed_at as orderer_reviewed_at',
+        ])->through(function (object $output): object {
+            $output->orderer_due_at = $output->decision === 'approve' ? $this->ordererDeadline($output->reviewed_at)->toDateTimeString() : null;
+
+            return $output;
+        }));
+    }
+
+    private function ordererDeadline(string $approvedAt): CarbonImmutable
+    {
+        return CarbonImmutable::parse($approvedAt, 'UTC')->addHours(24);
     }
 
     public function timing(Request $request, int $design): JsonResponse
@@ -168,7 +244,7 @@ final class PortalDesignWorkController
     private function assigned(array $current, int $design): object
     {
         abort_unless($current['state'] === 'completed' && in_array($current['role'], PortalDesignRequestAccess::DESIGNER_ROLES, true), 403);
-        $task = $this->task($design);
+        $task = $this->task($design, lock: true);
         abort_unless($task->designer_id === $current['user']->id, 404);
 
         return $task;
@@ -186,9 +262,10 @@ final class PortalDesignWorkController
         return $row;
     }
 
-    private function task(int $design): object
+    private function task(int $design, bool $lock = false): object
     {
-        $row = $this->access->requests()->where('requests.id', $design)->first(['requests.*', 'drafts.user_id']);
+        $query = $this->access->requests()->where('requests.id', $design);
+        $row = ($lock ? $query->lockForUpdate() : $query)->first(['requests.*', 'drafts.user_id']);
         abort_if($row === null, 404);
 
         return $row;

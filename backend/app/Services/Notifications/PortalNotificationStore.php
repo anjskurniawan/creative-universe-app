@@ -24,6 +24,10 @@ final class PortalNotificationStore
 
     public const DESIGN_BRIEF_ACCEPTED = 'design_brief_accepted';
 
+    public const DESIGN_OUTPUT_READY = 'design_output_ready';
+
+    public const DESIGN_OUTPUT_DECIDED = 'design_output_decided';
+
     public function __construct(private PortalAccountAccess $access) {}
 
     public function applicationSubmitted(int $applicant): void
@@ -50,7 +54,7 @@ final class PortalNotificationStore
         $this->publish("$type-message:$message", $event, (string) $conversation, [$recipient], $signal);
     }
 
-    public function designBrief(int $design, int $version, string $type, int $recipient): void
+    public function designEvent(int $design, int $version, string $type, int $recipient): void
     {
         $this->publish("design:$design:$version:$type", $type, (string) $design, [$recipient]);
     }
