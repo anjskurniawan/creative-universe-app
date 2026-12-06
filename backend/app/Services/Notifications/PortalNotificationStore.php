@@ -34,6 +34,8 @@ final class PortalNotificationStore
 
     public const RETAIL_KV_UPDATED = 'retail_kv_updated';
 
+    public const SUPPORT_UPDATED = 'support_updated';
+
     public function __construct(private PortalAccountAccess $access) {}
 
     public function applicationSubmitted(int $applicant): void
@@ -68,6 +70,11 @@ final class PortalNotificationStore
     public function retailEvent(int $task, int $event, array $recipients): void
     {
         $this->publish("retail:$task:event:$event", self::RETAIL_KV_UPDATED, (string) $task, $recipients);
+    }
+
+    public function supportEvent(int $ticket, int $event, int $recipient): void
+    {
+        $this->publish("support:$ticket:event:$event", self::SUPPORT_UPDATED, (string) $ticket, [$recipient]);
     }
 
     private function publish(string $key, string $type, string $target, array $recipients, bool $signal = true): void

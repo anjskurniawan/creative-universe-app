@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Notifications\PortalNotificationStore;
 use App\Services\Portal\PortalSession;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -10,7 +11,7 @@ use Illuminate\Validation\Rule;
 
 final class PortalSupportController
 {
-    public function __construct(private PortalSession $sessions) {}
+    public function __construct(private PortalSession $sessions, private PortalNotificationStore $notifications) {}
 
     public function store(Request $request): JsonResponse
     {
@@ -118,7 +119,8 @@ final class PortalSupportController
                 'waiting_after_message_id' => $input['status'] === 'waiting'
                     ? DB::table('messages')->where('conversation_id', $row->conversation_id)->max('id') : null,
             ]);
-            DB::table('support_events')->insert(['ticket_id' => $ticket, 'actor_id' => $current['user']->id, 'status' => $input['status'], 'action_key' => $key, 'public_note' => $input['note'], 'created_at' => now()]);
+            $event = DB::table('support_events')->insertGetId(['ticket_id' => $ticket, 'actor_id' => $current['user']->id, 'status' => $input['status'], 'action_key' => $key, 'public_note' => $input['note'], 'created_at' => now()]);
+            $this->notifications->supportEvent($ticket, $event, $row->reporter_user_id);
 
             return response()->json(['status' => $input['status']]);
         });
@@ -143,7 +145,8 @@ final class PortalSupportController
                 DB::table('conversation_members')->insert(['conversation_id' => $conversation, 'user_id' => $user]);
             }
             DB::table('support_tickets')->where('id', $ticket)->update(['assignee_user_id' => $actor, 'conversation_id' => $conversation, 'status' => 'processing', 'updated_at' => now()]);
-            DB::table('support_events')->insert(['ticket_id' => $ticket, 'actor_id' => $actor, 'status' => 'processing', 'created_at' => now()]);
+            $event = DB::table('support_events')->insertGetId(['ticket_id' => $ticket, 'actor_id' => $actor, 'status' => 'processing', 'created_at' => now()]);
+            $this->notifications->supportEvent($ticket, $event, $row->reporter_user_id);
 
             return response()->json(['conversation_id' => $conversation], 201);
         });

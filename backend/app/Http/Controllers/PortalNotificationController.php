@@ -80,6 +80,10 @@ final class PortalNotificationController
                     ? route('portal.design.requests.show', ['design' => $item->target], false) : null,
                 PortalNotificationStore::RETAIL_KV_UPDATED => app(PortalRetailKvController::class)->canView($current, (int) $item->target)
                     ? route('portal.retail.tasks.show', ['task' => $item->target], false) : null,
+                PortalNotificationStore::SUPPORT_UPDATED => DB::table('support_tickets')->where('id', $item->target)
+                    ->where(fn ($query) => $query->where('reporter_user_id', $current['user']->id)
+                        ->when(in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true), fn ($query) => $query->orWhereNotNull('id')))->exists()
+                    ? '/api/portal/support/tickets/'.$item->target : null,
                 default => null,
             };
 

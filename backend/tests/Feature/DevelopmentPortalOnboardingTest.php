@@ -71,6 +71,9 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('member', 'PATCH', "$root/$id/status", $decision)->assertForbidden();
         $this->requestFrom('admin', 'PATCH', "$root/$id/status", $decision)->assertOk();
         $this->requestFrom('admin', 'PATCH', "$root/$id/status", $decision)->assertOk();
+        $this->assertSame(3, DB::table('notifications')->where('type', 'support_updated')->count());
+        $notification = DB::table('notifications')->where('type', 'support_updated')->latest('id')->value('id');
+        $this->requestFrom('member', 'POST', "/api/portal/notifications/$notification/open")->assertOk()->assertJsonPath('destination', "$root/$id");
         $this->requestFrom('member', 'POST', "/api/portal/messages/conversations/$conversation/messages", ['client_send_id' => (string) Str::uuid(), 'body' => 'After closure'])->assertForbidden();
         $this->requestFrom('member', 'GET', "$root/$id")->assertOk()->assertJsonPath('history.3.public_note', 'Synthetic resolution');
         $this->assertDatabaseCount('fixture_support_tickets', 0);
