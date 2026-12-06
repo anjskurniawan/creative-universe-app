@@ -107,6 +107,24 @@ class DevelopmentAdminIdentity
         }, 3);
     }
 
+    public function resetOtherAdmin(int $actor, int $target, #[\SensitiveParameter] string $password, string $reason): void
+    {
+        abort_if($actor === $target, 403);
+        $hash = Hash::make($password);
+        DB::transaction(function () use ($actor, $target, $hash, $reason): void {
+            DB::table('users')->where('id', $target)->update(['id' => $target]);
+            abort_unless($this->devices->role($actor) === 'admin' && $this->soleDevelopmentIdentity($actor) !== null, 403);
+            $identity = $this->soleDevelopmentIdentity($target);
+            abort_unless($identity !== null && $this->devices->role($target) === 'admin', 404);
+            DB::table('auth_identities')->where('id', $identity->id)->update(['password_hash' => $hash]);
+            $this->revokeCredentials($target, 'dev_password_reset');
+            DB::table('account_admin_events')->insert([
+                'user_id' => $target, 'actor_id' => $actor, 'action' => 'local_password_reset',
+                'changes' => json_encode([], JSON_THROW_ON_ERROR), 'reason' => $reason, 'created_at' => now(),
+            ]);
+        }, 3);
+    }
+
     private function soleDevelopmentIdentity(int $user): ?object
     {
         $identities = DB::table('auth_identities')->where('user_id', $user)->limit(2)->get();

@@ -354,6 +354,22 @@ class DevelopmentPortalOnboardingTest extends TestCase
             ->assertJsonPath('administration.data.0.reason', $input['reason']);
     }
 
+    public function test_admin_can_reset_another_local_admin_password(): void
+    {
+        $this->setUpPortal();
+        config(['app.development_password_change' => true]);
+        $this->artisan('dev:provision-admin second-admin')->expectsQuestion('Password', self::PASSWORD)->assertSuccessful();
+        $this->login('admin', 'sample-admin');
+        $this->login('second', 'second-admin');
+        $id = DB::table('auth_identities')->where('username', 'second-admin')->value('user_id');
+        $input = ['new_password' => 'replacement-synthetic-password', 'reason' => 'Synthetic recovery'];
+        $this->requestFrom('second', 'POST', "/api/portal/accounts/$id/reset-admin-password", $input)->assertForbidden();
+        $this->requestFrom('admin', 'POST', "/api/portal/accounts/$id/reset-admin-password", $input)->assertNoContent();
+        $this->requestFrom('second', 'GET', '/api/portal/home')->assertUnauthorized();
+        $this->requestFrom('new', 'POST', '/api/portal/login', ['username' => 'second-admin', 'password' => $input['new_password']])->assertOk();
+        $this->assertDatabaseHas('account_admin_events', ['user_id' => $id, 'action' => 'local_password_reset', 'reason' => $input['reason']]);
+    }
+
     public function test_portal_admin_can_change_local_password_and_revoke_sessions(): void
     {
         $this->setUpPortal();

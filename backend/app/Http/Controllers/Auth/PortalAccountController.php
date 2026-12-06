@@ -113,6 +113,22 @@ final class PortalAccountController
         return response()->noContent();
     }
 
+    public function resetAdminPassword(Request $request, int $account, DevelopmentAdminIdentity $identities): Response
+    {
+        $current = $this->fullAccess($this->sessions->current($request));
+        abort_unless($current['role'] === 'admin' && $current['provider'] === 'local', 403);
+        $input = $request->validate([
+            'new_password' => ['required', 'string'],
+            'reason' => ['required', 'string', 'max:1000'],
+        ]);
+        if (strlen($input['new_password']) < 12 || strlen($input['new_password']) > 72 || str_contains($input['new_password'], "\0")) {
+            throw ValidationException::withMessages(['new_password' => 'Password must have 12-72 bytes.']);
+        }
+        $identities->resetOtherAdmin($current['user']->id, $account, $input['new_password'], $input['reason']);
+
+        return response()->noContent();
+    }
+
     public function preferences(Request $request): JsonResponse
     {
         $current = $this->fullAccess($this->sessions->current($request));
