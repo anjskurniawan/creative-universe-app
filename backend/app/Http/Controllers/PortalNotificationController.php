@@ -78,6 +78,8 @@ final class PortalNotificationController
                 PortalNotificationStore::DESIGN_CANCELLED, PortalNotificationStore::DESIGN_CANCELLATION_REJECTED => $this->design
                     ->visible($current)->where('requests.id', $item->target)->exists()
                     ? route('portal.design.requests.show', ['design' => $item->target], false) : null,
+                PortalNotificationStore::RETAIL_KV_UPDATED => app(PortalRetailKvController::class)->canView($current, (int) $item->target)
+                    ? route('portal.retail.tasks.show', ['task' => $item->target], false) : null,
                 default => null,
             };
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Notifications\PortalNotificationStore;
 use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
 use Carbon\CarbonImmutable;
@@ -15,7 +16,7 @@ final class PortalRetailKvController
 {
     private const REPORT_PERMISSION = 'retail.performance.view';
 
-    public function __construct(private PortalSession $sessions, private PortalAccountAccess $accounts, private PortalRetailStoreController $stores) {}
+    public function __construct(private PortalSession $sessions, private PortalAccountAccess $accounts, private PortalRetailStoreController $stores, private PortalNotificationStore $notifications) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -326,6 +327,11 @@ final class PortalRetailKvController
         return $query;
     }
 
+    public function canView(array $current, int $task): bool
+    {
+        return $this->visible($current)->where('id', $task)->exists();
+    }
+
     private function leader(array $current): void
     {
         abort_unless($current['state'] === 'completed' && in_array($current['role'], PortalSession::CREATIVE_LEADERS, true), 403);
@@ -355,6 +361,8 @@ final class PortalRetailKvController
 
     private function event(int $task, int $actor, string $type, array $details): void
     {
-        DB::table('retail_kv_events')->insert(['task_id' => $task, 'actor_id' => $actor, 'type' => $type, 'details' => json_encode($details, JSON_THROW_ON_ERROR), 'created_at' => now()]);
+        $id = DB::table('retail_kv_events')->insertGetId(['task_id' => $task, 'actor_id' => $actor, 'type' => $type, 'details' => json_encode($details, JSON_THROW_ON_ERROR), 'created_at' => now()]);
+        $recipients = DB::table('retail_kv_people')->where('task_id', $task)->where('user_id', '!=', $actor)->distinct()->pluck('user_id')->all();
+        $this->notifications->retailEvent($task, $id, $recipients);
     }
 }

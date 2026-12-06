@@ -241,7 +241,7 @@ Route::prefix('api/portal/retail/tasks')->middleware(RequireDevelopmentAdmin::cl
     ->controller(PortalRetailKvController::class)->group(function () {
         Route::get('', 'index');
         Route::post('', 'store');
-        Route::get('{task}', 'show')->whereNumber('task');
+        Route::get('{task}', 'show')->whereNumber('task')->name('portal.retail.tasks.show');
         Route::patch('{task}/people', 'people')->whereNumber('task');
         Route::post('{task}/files', 'upload')->whereNumber('task');
         Route::get('{task}/files/{file}', 'file')->whereNumber(['task', 'file']);

@@ -32,6 +32,8 @@ final class PortalNotificationStore
 
     public const DESIGN_CANCELLATION_REJECTED = 'design_cancellation_rejected';
 
+    public const RETAIL_KV_UPDATED = 'retail_kv_updated';
+
     public function __construct(private PortalAccountAccess $access) {}
 
     public function applicationSubmitted(int $applicant): void
@@ -61,6 +63,11 @@ final class PortalNotificationStore
     public function designEvent(int $design, int $version, string $type, int|array $recipients): void
     {
         $this->publish("design:$design:$version:$type", $type, (string) $design, (array) $recipients);
+    }
+
+    public function retailEvent(int $task, int $event, array $recipients): void
+    {
+        $this->publish("retail:$task:event:$event", self::RETAIL_KV_UPDATED, (string) $task, $recipients);
     }
 
     private function publish(string $key, string $type, string $target, array $recipients, bool $signal = true): void

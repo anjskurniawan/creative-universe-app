@@ -1234,10 +1234,13 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('manager', 'POST', $root, $invalid)->assertUnprocessable();
         $this->assertDatabaseMissing('retail_stores', ['name' => 'Rollback branch']);
         $this->requestFrom('cc', 'GET', "$root/$task")->assertOk();
+        $notice = DB::table('notifications')->where(['type' => 'retail_kv_updated', 'target' => (string) $task])->value('id');
+        $this->requestFrom('cc', 'POST', "/api/portal/notifications/$notice/open")->assertOk()->assertJsonPath('destination', "$root/$task");
         $this->requestFrom('cc', 'GET', "/api/portal/retail/stores/$store/tasks")->assertOk()->assertJsonPath('total', 1);
         $this->requestFrom('cc', 'PATCH', "$root/$task/people", ['cc' => []])->assertForbidden();
         $this->requestFrom('manager', 'PATCH', "$root/$task/people", ['cc' => []])->assertOk();
         $this->requestFrom('cc', 'GET', "$root/$task")->assertNotFound();
+        $this->requestFrom('cc', 'POST', "/api/portal/notifications/$notice/open")->assertNotFound();
         $this->requestFrom('cc', 'GET', "/api/portal/retail/stores/$store/tasks")->assertOk()->assertJsonPath('total', 0);
         $this->requestFrom('designer', 'GET', "$root/$task")->assertOk()->assertJsonPath('history.1.type', 'people_changed');
         $upload = ['key' => (string) Str::uuid(), 'kind' => 'draft', 'file' => UploadedFile::fake()->createWithContent('draft.txt', 'draft content')];
