@@ -38,6 +38,8 @@ Laporan performa menerima rentang pembanding yang diminta secara eksplisit, mema
 
 Pada checkpoint `1a46aa0`, regresi penuh SQLite `vendor/bin/phpunit --do-not-cache-result` lulus **119 tes / 2.528 asersi**. Perubahan berikutnya membuat retry pengaturan peserta dengan isi sama tidak menggandakan histori atau notifikasi, dan histori perubahan menyimpan peserta sebelum serta sesudah. Tes terarah Retail setelah perubahan lulus **6 tes / 152 asersi**. G06 tetap IN PROGRESS. Lanjutkan pengujian cabang bisnis dan integrasi yang masih terbuka sebelum menilai DoD.
 
+Tes akses file KV kini memverifikasi bahwa akun CC dapat mengunduh setelah ditambahkan dan segera kehilangan akses setelah dicabut. Tes terarah Retail lulus **6 tes / 158 asersi**. G06 masih IN PROGRESS. Pemeriksaan skenario penugasan Designer dan regresi goal masih perlu dilengkapi.
+
 Deferred pasca-M1: full MySQL acceptance, staging/provider resmi, security/performance lanjutan, backup/restore, production readiness. Blocker fungsional yang benar-benar belum teratasi tetap tercatat dan menahan goal terkait.
 
 ## Baseline Codex Cloud

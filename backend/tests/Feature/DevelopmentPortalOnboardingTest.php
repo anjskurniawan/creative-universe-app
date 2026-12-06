@@ -1247,6 +1247,11 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('designer', 'GET', "$root/$task")->assertOk()->assertJsonPath('history.1.type', 'people_changed');
         $upload = ['key' => (string) Str::uuid(), 'kind' => 'draft', 'file' => UploadedFile::fake()->createWithContent('draft.txt', 'draft content')];
         $file = $this->requestFrom('designer', 'POST', "$root/$task/files", $upload)->assertCreated()->json('id');
+        $this->requestFrom('cc', 'GET', "$root/$task/files/$file")->assertNotFound();
+        $this->requestFrom('manager', 'PATCH', "$root/$task/people", ['cc' => [$cc]])->assertOk();
+        $this->requestFrom('cc', 'GET', "$root/$task/files/$file")->assertOk()->assertSee('draft content');
+        $this->requestFrom('manager', 'PATCH', "$root/$task/people", ['cc' => []])->assertOk();
+        $this->requestFrom('cc', 'GET', "$root/$task/files/$file")->assertNotFound();
         $this->requestFrom('designer', 'GET', "$root/$task/files/$file")->assertOk()->assertSee('draft content');
         DB::table('retail_kv_files')->where('id', $file)->update(['encoded_contents' => base64_encode('corrupted')]);
         $this->requestFrom('designer', 'GET', "$root/$task/files/$file")->assertStatus(500);
