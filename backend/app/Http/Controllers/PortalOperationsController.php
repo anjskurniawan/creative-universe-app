@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Design\PortalDesignRequestAccess;
 use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalDatabaseHealth;
 use App\Services\Portal\PortalSession;
@@ -37,7 +38,7 @@ final class PortalOperationsController
         ]])->header('Cache-Control', 'private, no-store');
     }
 
-    public function leadership(Request $request, PortalAccountAccess $accounts): JsonResponse
+    public function leadership(Request $request, PortalAccountAccess $accounts, PortalDesignRequestAccess $designAccess): JsonResponse
     {
         $current = $this->sessions->current($request);
         abort_unless($current['state'] === 'completed' && in_array($current['role'], PortalSession::CREATIVE_LEADERS, true), 403);
@@ -57,10 +58,26 @@ final class PortalOperationsController
             $approvals = ['status' => 'unavailable', 'pending' => null];
         }
 
-        return response()->json(['team' => $team, 'approvals' => $approvals, 'links' => [
+        try {
+            $design = ['status' => 'available', 'total' => $designAccess->supervised($current)->count(), 'destination' => '/api/portal/dashboard/leadership/design'];
+        } catch (\Throwable $exception) {
+            report($exception);
+            $design = ['status' => 'unavailable', 'total' => null, 'destination' => '/api/portal/dashboard/leadership/design'];
+        }
+
+        return response()->json(['team' => $team, 'approvals' => $approvals, 'design' => $design, 'links' => [
             'tickets' => '/api/portal/support/tickets/summary',
             'approvals' => route('portal.creative-approvals', absolute: false),
         ]])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function leadershipDesign(Request $request, PortalDesignRequestAccess $designAccess): JsonResponse
+    {
+        $current = $this->sessions->current($request);
+        $list = $designAccess->supervised($current)->orderByDesc('requests.id')
+            ->paginate(25, ['requests.id', 'requests.status', 'requests.designer_id', 'requests.target_date']);
+
+        return response()->json($list)->header('Cache-Control', 'private, no-store');
     }
 
     public function health(Request $request, PortalDatabaseHealth $health): JsonResponse

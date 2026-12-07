@@ -23,6 +23,13 @@ final class PortalDesignRequestAccess
         return $row;
     }
 
+    public function supervised(array $current): Builder
+    {
+        abort_unless($current['state'] === 'completed' && in_array($current['role'], ['manager', 'spv'], true), 403);
+
+        return $this->requests();
+    }
+
     public function visible(array $current): Builder
     {
         abort_unless($current['state'] === 'completed', 403);

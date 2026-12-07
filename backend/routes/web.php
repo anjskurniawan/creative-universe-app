@@ -154,6 +154,9 @@ Route::get('api/portal/dashboard/admin', [PortalOperationsController::class, 'ad
 Route::get('api/portal/dashboard/leadership', [PortalOperationsController::class, 'leadership'])
     ->middleware(RequireDevelopmentAdmin::class.':app.development_portal');
 
+Route::get('api/portal/dashboard/leadership/design', [PortalOperationsController::class, 'leadershipDesign'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal');
+
 Route::get('api/portal/operations/activity', [PortalOperationsController::class, 'activity'])
     ->middleware(RequireDevelopmentAdmin::class.':app.development_portal');
 

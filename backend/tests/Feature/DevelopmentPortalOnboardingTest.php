@@ -27,6 +27,54 @@ class DevelopmentPortalOnboardingTest extends TestCase
 
     private array $browsers = [];
 
+    public function test_leadership_design_supervision_is_read_only_and_consistent(): void
+    {
+        $this->setUpPortal();
+        $manager = $this->submitCreative('manager', 'employee-one');
+        $spv = $this->submitCreative('spv', 'employee-two');
+        $designer = $this->submitCreative('designer', 'employee-three');
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $this->approve('admin', $spv, 'spv')->assertOk();
+        $this->approve('admin', $designer, 'creative_designer')->assertOk();
+        $dashboard = '/api/portal/dashboard/leadership';
+        $list = "$dashboard/design";
+        foreach (['manager', 'spv'] as $leader) {
+            $this->requestFrom($leader, 'GET', $dashboard)->assertOk()->assertJsonPath('design.status', 'available')->assertJsonPath('design.total', 0);
+            $this->requestFrom($leader, 'GET', $list)->assertOk()->assertJsonPath('total', 0);
+        }
+        $draft = DB::table('design_request_drafts')->insertGetId(['user_id' => $designer, 'create_key' => (string) Str::uuid(), 'initial_fingerprint' => str_repeat('a', 64), 'brief' => 'secret brief']);
+        $id = DB::table('design_requests')->insertGetId(['draft_id' => $draft, 'designer_id' => $designer, 'category_code' => 'demo', 'status' => 'pending', 'target_date' => '2026-12-10', 'submitted_at' => now()]);
+        DB::table('design_request_briefs')->insert(['design_request_id' => $id, 'version' => 1, 'author_id' => $designer, 'title' => 'Synthetic', 'brief' => 'secret brief', 'created_at' => now()]);
+        $this->requestFrom('designer', 'GET', "/api/portal/odcs/design/requests/$id")->assertOk()->assertJsonPath('brief', 'secret brief');
+        foreach (['video', 'photo'] as $kind) {
+            $production = DB::table('production_requests')->insertGetId(['orderer_id' => $designer, 'created_by' => $designer, 'create_key' => (string) Str::uuid(), 'initial_fingerprint' => str_repeat('b', 64), 'kind' => $kind, 'status' => 'brief_review', 'created_at' => now(), 'submitted_at' => now()]);
+            DB::table('production_request_briefs')->insert(['production_request_id' => $production, 'version' => 1, 'author_id' => $designer, 'details' => json_encode(['title' => 'Synthetic production']), 'created_at' => now()]);
+            $this->requestFrom('manager', 'GET', "/api/portal/odcs/production/requests/$production")->assertOk();
+            $this->requestFrom('spv', 'GET', "/api/portal/odcs/production/requests/$production")->assertNotFound();
+        }
+        $this->requestFrom('spv', 'GET', '/api/portal/odcs/production/requests')->assertOk()->assertJsonPath('total', 0);
+        foreach (['manager', 'spv'] as $leader) {
+            $this->requestFrom($leader, 'GET', $dashboard)->assertOk()->assertJsonPath('design.total', 1)->assertJsonPath('design.destination', $list);
+            $this->requestFrom($leader, 'GET', $list)->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $id)
+                ->assertJsonMissingPath('data.0.brief')->assertJsonMissingPath('data.0.destination')->assertDontSee('secret brief');
+            $this->requestFrom($leader, 'GET', "/api/portal/odcs/design/requests/$id")->assertNotFound();
+            $this->requestFrom($leader, 'GET', '/api/portal/odcs/design/requests')->assertOk()->assertJsonPath('total', 0);
+            $this->assertContains($this->requestFrom($leader, 'POST', "/api/portal/odcs/design/requests/$id/acc")->status(), [403, 404]);
+        }
+        $this->requestFrom('designer', 'GET', $list)->assertForbidden();
+        $this->requestFrom('admin', 'GET', $list)->assertForbidden();
+        DB::table('user_roles')->where('user_id', $manager)->update(['role' => 'member']);
+        $this->requestFrom('manager', 'GET', $list)->assertForbidden();
+        $this->requestFrom('manager', 'GET', $dashboard)->assertForbidden();
+        DB::listen(function ($event): void {
+            if (str_contains($event->sql, 'design_requests')) {
+                throw new RuntimeException('synthetic design failure');
+            }
+        });
+        $this->requestFrom('spv', 'GET', $dashboard)->assertOk()->assertJsonPath('design.status', 'unavailable')->assertJsonPath('design.total', null)->assertDontSee('synthetic design failure');
+    }
+
     public function test_leadership_dashboard_counts_only_current_agents_in_role_scope(): void
     {
         $this->setUpPortal();
