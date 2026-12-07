@@ -147,7 +147,11 @@ final class PortalSessionController
                 'destination' => route('portal.creative-approvals', absolute: false)];
             $home['login_ticket_queue'] = route('portal.support.login-queue', absolute: false);
         }
+        if (in_array($current['role'], PortalSession::CREATIVE_LEADERS, true)) {
+            $home['leadership_dashboard'] = '/api/portal/dashboard/leadership';
+        }
         if ($current['role'] === 'admin') {
+            $home['admin_dashboard'] = '/api/portal/dashboard/admin';
             $home['operations_activity'] = '/api/portal/operations/activity';
             $home['database_health'] = '/api/portal/operations/database-health';
         }

@@ -27,6 +27,62 @@ class DevelopmentPortalOnboardingTest extends TestCase
 
     private array $browsers = [];
 
+    public function test_leadership_dashboard_counts_only_current_agents_in_role_scope(): void
+    {
+        $this->setUpPortal();
+        $manager = $this->submitCreative('manager', 'employee-one');
+        $spv = $this->submitCreative('spv', 'employee-two');
+        $agent = $this->submitCreative('agent', 'employee-three');
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $this->approve('admin', $spv, 'spv')->assertOk();
+        $this->approve('admin', $agent, 'creative_designer')->assertOk();
+        $url = '/api/portal/dashboard/leadership';
+        $this->requestFrom('manager', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('leadership_dashboard', $url);
+        $this->requestFrom('spv', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('leadership_dashboard', $url);
+        $this->requestFrom('admin', 'GET', '/api/portal/home')->assertOk()->assertJsonMissingPath('leadership_dashboard');
+        $this->requestFrom('agent', 'GET', '/api/portal/home')->assertOk()->assertJsonMissingPath('leadership_dashboard');
+        $this->requestFrom('manager', 'GET', $url)->assertOk()->assertJsonPath('team.status', 'available')->assertJsonPath('team.active_agents', 1)
+            ->assertJsonPath('approvals.pending', 0)->assertJsonPath('links.tickets', '/api/portal/support/tickets/summary')
+            ->assertJsonPath('links.approvals', '/api/portal/creative-approvals');
+        $this->requestFrom('spv', 'GET', $url)->assertOk()->assertJsonPath('team.active_agents', 1);
+        $this->requestFrom('admin', 'GET', $url)->assertForbidden();
+        $this->requestFrom('agent', 'GET', $url)->assertForbidden();
+        DB::table('user_roles')->where('user_id', $agent)->update(['role' => 'creative_video']);
+        DB::table('creative_memberships')->where('user_id', $agent)->update(['role' => 'creative_video']);
+        $this->requestFrom('manager', 'GET', $url)->assertOk()->assertJsonPath('team.active_agents', 1);
+        $this->requestFrom('spv', 'GET', $url)->assertOk()->assertJsonPath('team.active_agents', 0);
+        DB::listen(function ($event): void {
+            if (str_contains(strtolower($event->sql), 'count(') && str_contains($event->sql, 'creative_memberships')) {
+                throw new RuntimeException('synthetic dashboard source failure');
+            }
+        });
+        $this->requestFrom('spv', 'GET', $url)->assertOk()->assertJsonPath('team.status', 'unavailable')->assertJsonPath('team.active_agents', null)
+            ->assertDontSee('synthetic dashboard source failure');
+    }
+
+    public function test_admin_dashboard_is_private_and_reports_independent_account_sources(): void
+    {
+        $this->setUpPortal();
+        $this->login('admin', 'sample-admin');
+        $this->login('member', 'employee-one');
+        $this->requestFrom('member', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $url = '/api/portal/dashboard/admin';
+        $this->requestFrom('member', 'GET', $url)->assertForbidden();
+        $this->requestFrom('admin', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('admin_dashboard', $url);
+        $this->requestFrom('admin', 'GET', $url)->assertOk()->assertJsonPath('accounts.status', 'available')
+            ->assertJsonPath('accounts.active', 2)->assertJsonPath('approvals.pending', 0)
+            ->assertJsonPath('links.tickets', '/api/portal/support/tickets/summary')
+            ->assertJsonPath('links.health', '/api/portal/operations/database-health');
+        DB::listen(function ($event): void {
+            if (str_contains(strtolower($event->sql), 'count(') && str_contains($event->sql, 'creative_memberships')) {
+                throw new RuntimeException('synthetic account count failure');
+            }
+        });
+        $this->requestFrom('admin', 'GET', $url)->assertOk()->assertJsonPath('accounts.status', 'unavailable')
+            ->assertJsonPath('accounts.active', null)->assertJsonPath('approvals.status', 'available')->assertJsonPath('approvals.pending', 0);
+    }
+
     public function test_onboarding_accepts_reference_name_format_corrections_but_not_unrelated_names(): void
     {
         $this->setUpPortal();

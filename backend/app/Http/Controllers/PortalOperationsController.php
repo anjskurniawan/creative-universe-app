@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalDatabaseHealth;
 use App\Services\Portal\PortalSession;
 use Illuminate\Http\JsonResponse;
@@ -12,6 +13,55 @@ use Illuminate\Validation\Rule;
 final class PortalOperationsController
 {
     public function __construct(private PortalSession $sessions) {}
+
+    public function adminDashboard(Request $request, PortalAccountAccess $accounts): JsonResponse
+    {
+        $current = $this->sessions->current($request);
+        abort_unless($current['state'] === 'completed' && $current['role'] === 'admin' && $current['provider'] === 'local', 403);
+        try {
+            $accountSummary = ['status' => 'available', 'active' => $accounts->activeAccounts()->count()];
+        } catch (\Throwable $exception) {
+            report($exception);
+            $accountSummary = ['status' => 'unavailable', 'active' => null];
+        }
+        try {
+            $approvals = ['status' => 'available', 'pending' => $accounts->pendingCreativeApplications()->count()];
+        } catch (\Throwable $exception) {
+            report($exception);
+            $approvals = ['status' => 'unavailable', 'pending' => null];
+        }
+
+        return response()->json(['accounts' => $accountSummary, 'approvals' => $approvals, 'links' => [
+            'tickets' => '/api/portal/support/tickets/summary', 'health' => '/api/portal/operations/database-health',
+            'activity' => '/api/portal/operations/activity', 'approvals' => route('portal.creative-approvals', absolute: false),
+        ]])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function leadership(Request $request, PortalAccountAccess $accounts): JsonResponse
+    {
+        $current = $this->sessions->current($request);
+        abort_unless($current['state'] === 'completed' && in_array($current['role'], PortalSession::CREATIVE_LEADERS, true), 403);
+        $roles = $current['role'] === 'spv' ? ['creative_designer'] : PortalSession::CREATIVE_AGENTS;
+        try {
+            $count = $accounts->activeAccounts()->whereIn('user_roles.role', $roles)->count();
+            $team = ['status' => 'available', 'active_agents' => $count];
+        } catch (\Throwable $exception) {
+            report($exception);
+            $team = ['status' => 'unavailable', 'active_agents' => null];
+        }
+
+        try {
+            $approvals = ['status' => 'available', 'pending' => $accounts->pendingCreativeApplications()->count()];
+        } catch (\Throwable $exception) {
+            report($exception);
+            $approvals = ['status' => 'unavailable', 'pending' => null];
+        }
+
+        return response()->json(['team' => $team, 'approvals' => $approvals, 'links' => [
+            'tickets' => '/api/portal/support/tickets/summary',
+            'approvals' => route('portal.creative-approvals', absolute: false),
+        ]])->header('Cache-Control', 'private, no-store');
+    }
 
     public function health(Request $request, PortalDatabaseHealth $health): JsonResponse
     {

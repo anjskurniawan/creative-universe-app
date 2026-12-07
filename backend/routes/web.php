@@ -148,6 +148,12 @@ Route::prefix('api/portal/support/tickets')->middleware(RequireDevelopmentAdmin:
 Route::get('api/portal/support/guides', [PortalSupportController::class, 'guides'])
     ->middleware(RequireDevelopmentAdmin::class.':app.development_portal');
 
+Route::get('api/portal/dashboard/admin', [PortalOperationsController::class, 'adminDashboard'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal');
+
+Route::get('api/portal/dashboard/leadership', [PortalOperationsController::class, 'leadership'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal');
+
 Route::get('api/portal/operations/activity', [PortalOperationsController::class, 'activity'])
     ->middleware(RequireDevelopmentAdmin::class.':app.development_portal');
 
