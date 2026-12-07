@@ -326,11 +326,17 @@ class DevelopmentPortalOnboardingTest extends TestCase
     {
         $this->setUpPortal();
         $manager = $this->submitCreative('manager', 'employee-two');
+        $spv = $this->submitCreative('spv', 'employee-three');
         $this->login('member', 'employee-one');
         $this->requestFrom('member', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
         $member = DB::table('auth_identities')->where('username', 'employee-one')->value('user_id');
         $this->login('admin', 'sample-admin');
         $this->approve('admin', $manager, 'manager')->assertOk();
+        $this->approve('admin', $spv, 'spv')->assertOk();
+        $this->requestFrom('spv', 'GET', '/api/portal/home')->assertOk()
+            ->assertJsonPath('modules.design.destination', '/api/portal/odcs/design/requests')
+            ->assertJsonMissingPath('modules.production_requests');
+        $this->requestFrom('spv', 'GET', '/api/portal/forms/drafts')->assertOk();
 
         $this->requestFrom('member', 'PATCH', '/api/portal/account/department', ['department_code' => 'creative'])->assertUnprocessable();
         $this->requestFrom('member', 'GET', '/api/portal/account/departments')->assertOk()
@@ -338,6 +344,9 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('member', 'PATCH', '/api/portal/account/department', ['department_code' => 'demo-other'])->assertNoContent();
         $home = $this->requestFrom('member', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('role', 'member');
         $home->assertJsonPath('permissions', []);
+        $home->assertJsonPath('modules.design.destination', '/api/portal/odcs/design/requests')
+            ->assertJsonMissingPath('modules.creative_space');
+        $this->requestFrom('member', 'GET', '/api/portal/creative-space/directory')->assertForbidden();
         $grant = "/api/portal/accounts/$member/assessment-hrd";
         $this->requestFrom('manager', 'PUT', $grant, ['granted' => true])->assertForbidden();
         $this->requestFrom('admin', 'PUT', $grant, ['granted' => true])->assertNoContent();
@@ -351,7 +360,15 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('manager', 'POST', $transfer, ['department_code' => 'creative', 'role' => 'creative_designer', 'reason' => 'Synthetic transfer'])
             ->assertNoContent();
         $this->requestFrom('member', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('id', $member)
-            ->assertJsonPath('role', 'creative_designer')->assertJsonPath('permissions', []);
+            ->assertJsonPath('role', 'creative_designer')->assertJsonPath('permissions', [])
+            ->assertJsonPath('modules.creative_space.destination', '/api/portal/creative-space/directory')
+            ->assertJsonMissingPath('modules.production_requests')->assertJsonMissingPath('modules.forms');
+        $this->requestFrom('member', 'GET', '/api/portal/creative-space/directory')->assertOk();
+        $this->requestFrom('member', 'GET', '/api/portal/forms/drafts')->assertForbidden();
+        $this->requestFrom('manager', 'GET', '/api/portal/home')->assertOk()
+            ->assertJsonPath('modules.forms.destination', '/api/portal/forms/drafts')
+            ->assertJsonPath('modules.retail_branding.destination', '/api/portal/retail/stores')
+            ->assertJsonPath('modules.retail_kv.destination', '/api/portal/retail/tasks');
         $this->assertSame(1, DB::table('user_permissions')->where('user_id', $member)->whereNotNull('ended_at')->count());
         $this->assertDatabaseMissing('creative_approval_requests', ['user_id' => $member]);
         $this->requestFrom('admin', 'PUT', $grant, ['granted' => true])->assertConflict();
@@ -360,7 +377,9 @@ class DevelopmentPortalOnboardingTest extends TestCase
 
         $this->requestFrom('manager', 'POST', $transfer, ['department_code' => 'demo-business', 'reason' => 'Synthetic return'])->assertNoContent();
         $this->requestFrom('member', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('id', $member)
-            ->assertJsonPath('role', 'member')->assertJsonPath('permissions', []);
+            ->assertJsonPath('role', 'member')->assertJsonPath('permissions', [])
+            ->assertJsonMissingPath('modules.creative_space')->assertJsonPath('modules.production_requests.destination', '/api/portal/odcs/production/requests');
+        $this->requestFrom('member', 'GET', '/api/portal/creative-space/directory')->assertForbidden();
         $this->assertSame(1, DB::table('creative_memberships')->where('user_id', $member)->whereNotNull('ended_at')->count());
         $this->assertSame(3, DB::table('account_admin_events')->where('user_id', $member)->where('action', 'department_transferred')->count());
     }
@@ -1548,6 +1567,7 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $vendor = DB::table('retail_vendors')->where('code', 'fushion')->value('id');
         $payload = ['key' => (string) Str::uuid(), 'store_id' => $store, 'vendor_id' => $vendor, 'assignees' => [$designer], 'cc' => [$cc]];
         $root = '/api/portal/retail/tasks';
+        $this->requestFrom('cc', 'GET', '/api/portal/home')->assertOk()->assertJsonMissingPath('modules.retail_kv');
         $this->requestFrom('designer', 'POST', $root, $payload)->assertForbidden();
         $task = $this->requestFrom('manager', 'POST', $root, $payload)->assertCreated()->json('id');
         $this->requestFrom('manager', 'POST', $root, $payload)->assertOk()->assertJsonPath('id', $task);
@@ -1568,6 +1588,7 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $invalid = ['key' => (string) Str::uuid(), 'assignees' => [$cc], 'branch' => ['key' => (string) Str::uuid(), 'name' => 'Rollback branch', 'location' => 'Solo']] + $newBranch;
         $this->requestFrom('manager', 'POST', $root, $invalid)->assertUnprocessable();
         $this->assertDatabaseMissing('retail_stores', ['name' => 'Rollback branch']);
+        $this->requestFrom('cc', 'GET', '/api/portal/home')->assertOk()->assertJsonPath('modules.retail_kv.destination', $root);
         $this->requestFrom('cc', 'GET', "$root/$task")->assertOk();
         $notice = DB::table('notifications')->where(['type' => 'retail_kv_updated', 'target' => (string) $task])->value('id');
         $this->requestFrom('cc', 'POST', "/api/portal/notifications/$notice/open")->assertOk()->assertJsonPath('destination', "$root/$task");
@@ -1576,6 +1597,7 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('manager', 'PATCH', "$root/$task/people", ['cc' => []])->assertOk();
         $this->requestFrom('manager', 'PATCH', "$root/$task/people", ['cc' => []])->assertOk();
         $this->assertSame(1, DB::table('retail_kv_events')->where(['task_id' => $task, 'type' => 'people_changed'])->count());
+        $this->requestFrom('cc', 'GET', '/api/portal/home')->assertOk()->assertJsonMissingPath('modules.retail_kv');
         $this->requestFrom('cc', 'GET', "$root/$task")->assertNotFound();
         $this->requestFrom('cc', 'POST', "/api/portal/notifications/$notice/open")->assertNotFound();
         $this->requestFrom('cc', 'GET', "/api/portal/retail/stores/$store/tasks")->assertOk()->assertJsonPath('total', 0);
@@ -1632,7 +1654,11 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('designer', 'GET', "$root/$task/files/$proofId")->assertOk()->assertSee('sent externally');
         $report = '/api/portal/retail/performance?from=2000-01-01&to=2099-12-31';
         $this->requestFrom('cc', 'GET', $report)->assertForbidden();
+        $this->requestFrom('cc', 'GET', '/api/portal/home')->assertOk()->assertJsonMissingPath('modules.retail_performance');
         $this->requestFrom('manager', 'PUT', "/api/portal/retail/performance-access/$cc", ['granted' => true])->assertNoContent();
+        $this->requestFrom('cc', 'GET', '/api/portal/home')->assertOk()
+            ->assertJsonPath('modules.retail_performance.destination', '/api/portal/retail/performance')
+            ->assertJsonPath('modules.retail_performance.required_query', ['from', 'to']);
         $this->requestFrom('cc', 'GET', $report)->assertOk()->assertJsonPath('total', 2)->assertJsonPath('no_deadline', 2);
         DB::table('retail_kv_tasks')->where('id', $task)->update(['created_at' => '2026-12-05 18:00:00', 'sent_at' => '2026-12-06 17:30:00', 'deadline' => '2026-12-06']);
         $this->requestFrom('cc', 'GET', '/api/portal/retail/performance?from=2026-12-06&to=2026-12-06')->assertOk()

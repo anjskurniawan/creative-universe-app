@@ -165,6 +165,32 @@ final class PortalSessionController
         if (isset($home['design_drafts']) || $current['role'] === 'creative_designer') {
             $home['design_requests'] = route('portal.design.requests.index', absolute: false);
         }
+        $modules = [];
+        if (isset($home['design_requests'])) {
+            $modules['design'] = ['destination' => $home['design_requests']];
+        }
+        if (in_array($current['role'], [...PortalSession::CREATIVE_LEADERS, ...PortalSession::CREATIVE_AGENTS], true)) {
+            $modules['creative_space'] = ['destination' => '/api/portal/creative-space/directory'];
+        }
+        if (in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true)) {
+            $modules['forms'] = ['destination' => '/api/portal/forms/drafts'];
+        }
+        if (in_array($current['role'], ['member', 'admin', 'manager'], true)) {
+            $modules['production_requests'] = ['destination' => '/api/portal/odcs/production/requests'];
+        }
+        if ($this->access->canViewRetailBranding($current)) {
+            $modules['retail_branding'] = ['destination' => '/api/portal/retail/stores'];
+        }
+        if (in_array($current['role'], PortalSession::CREATIVE_LEADERS, true)
+            || DB::table('retail_kv_people')->where('user_id', $current['user']->id)
+                ->whereIn('role', $current['role'] === 'creative_designer' ? ['designer', 'cc'] : ['cc'])->exists()) {
+            $modules['retail_kv'] = ['destination' => '/api/portal/retail/tasks'];
+        }
+        if (in_array($current['role'], PortalSession::CREATIVE_LEADERS, true)
+            || $this->access->activePermission($current['user']->id, 'retail.performance.view')->exists()) {
+            $modules['retail_performance'] = ['destination' => '/api/portal/retail/performance', 'required_query' => ['from', 'to']];
+        }
+        $home['modules'] = (object) $modules;
         $home['active_work'] = [];
         if (in_array($current['role'], PortalDesignRequestAccess::DESIGNER_ROLES, true)) {
             $home['active_work'] = app(PortalDesignRequestAccess::class)->visible($current)
