@@ -258,6 +258,8 @@ Route::prefix('api/portal/forms/drafts')->middleware(RequireDevelopmentAdmin::cl
         Route::get('{form}', 'show')->whereNumber('form');
         Route::put('{form}', 'update')->whereNumber('form');
         Route::post('{form}/preview', 'preview')->whereNumber('form');
+        Route::post('{form}/publish', 'publish')->whereNumber('form');
+        Route::post('{form}/close', 'close')->whereNumber('form');
     });
 
 Route::prefix('api/portal/odcs/production/requests')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')

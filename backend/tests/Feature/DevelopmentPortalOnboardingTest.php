@@ -1465,6 +1465,47 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseCount('fixture_form_responses', 0);
     }
 
+    public function test_form_owner_publishes_immutable_revisions_and_closes(): void
+    {
+        $this->setUpDesignReviewTeam();
+        $root = '/api/portal/forms/drafts';
+        $definition = ['title' => 'Synthetic', 'sections' => [['key' => 'main', 'questions' => [
+            ['key' => 'q', 'label' => 'Question', 'type' => 'short_text', 'required' => true],
+        ]]]];
+        $id = $this->requestFrom('spv', 'POST', $root, ['key' => (string) Str::uuid(), 'definition' => $definition])->assertCreated()->json('id');
+        $this->requestFrom('admin', 'POST', "$root/$id/publish", ['revision' => 1])->assertNotFound();
+        $this->requestFrom('owner', 'POST', "$root/$id/publish", ['revision' => 1])->assertForbidden();
+        $this->requestFrom('spv', 'POST', "$root/$id/preview", ['revision' => 1, 'answers' => ['q' => 'Example']])->assertOk();
+        $this->assertDatabaseCount('fixture_form_responses', 0);
+        $this->requestFrom('spv', 'POST', "$root/$id/publish", ['revision' => 1])->assertOk()->assertJsonPath('version', 1)->assertJsonPath('status', 'published');
+        $first = DB::table('portal_form_versions')->where('form_id', $id)->first();
+        $definition['title'] = 'Second';
+        $this->requestFrom('spv', 'PUT', "$root/$id", ['revision' => 1, 'definition' => $definition])->assertOk();
+        $this->requestFrom('spv', 'POST', "$root/$id/publish", ['revision' => 1])->assertConflict();
+        $this->requestFrom('spv', 'POST', "$root/$id/publish", ['revision' => 2])->assertOk()->assertJsonPath('version', 2);
+        $this->assertDatabaseCount('portal_form_versions', 2);
+        $this->assertSame($first->definition, DB::table('portal_form_versions')->where('id', $first->id)->value('definition'));
+        $this->requestFrom('admin', 'POST', "$root/$id/close", ['revision' => 2])->assertNotFound();
+        $this->requestFrom('spv', 'POST', "$root/$id/close", ['revision' => 1])->assertConflict();
+        $this->requestFrom('spv', 'POST', "$root/$id/close", ['revision' => 2])->assertOk()->assertJsonPath('status', 'closed');
+        $this->requestFrom('spv', 'POST', "$root/$id/publish", ['revision' => 2])->assertConflict();
+    }
+
+    public function test_form_publication_rejects_empty_and_unsupported_anonymous_edit(): void
+    {
+        $this->setUpDesignReviewTeam();
+        $root = '/api/portal/forms/drafts';
+        $definition = ['title' => 'Synthetic', 'sections' => []];
+        $id = $this->requestFrom('spv', 'POST', $root, ['key' => (string) Str::uuid(), 'definition' => $definition])->assertCreated()->json('id');
+        $this->requestFrom('spv', 'POST', "$root/$id/publish", ['revision' => 1])->assertUnprocessable();
+        $definition['mode'] = 'public';
+        $definition['allow_response_edit'] = true;
+        $definition['sections'] = [['key' => 'main', 'questions' => [['key' => 'q', 'label' => 'Question', 'type' => 'short_text', 'required' => true]]]];
+        $this->requestFrom('spv', 'PUT', "$root/$id", ['revision' => 1, 'definition' => $definition])->assertOk();
+        $this->requestFrom('spv', 'POST', "$root/$id/publish", ['revision' => 2])->assertUnprocessable();
+        $this->assertDatabaseCount('portal_form_versions', 0);
+    }
+
     public function test_internal_video_and_photo_intake_preserve_briefs_and_versioned_video_acc(): void
     {
         $this->setUpPortal();

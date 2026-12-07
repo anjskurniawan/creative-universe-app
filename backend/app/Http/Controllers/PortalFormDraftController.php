@@ -81,6 +81,48 @@ final class PortalFormDraftController
         return response()->json($this->definitions->preview($this->definition($draft), $input['answers']));
     }
 
+    public function publish(Request $request, int $form): JsonResponse
+    {
+        return $this->sessions->transaction($request, function (array $current) use ($request, $form): JsonResponse {
+            $query = $this->owned($current)->where('id', $form);
+            $draft = (clone $query)->lockForUpdate()->first();
+            abort_if($draft === null, 404);
+            $input = $request->validate(['revision' => ['required', 'integer', 'min:1']]);
+            abort_unless($draft->revision === (int) $input['revision'], 409, 'The draft changed. Reload it before publishing.');
+            $definition = $this->definition($draft);
+            abort_if(count($definition['sections']) === 0 || array_sum(array_map(fn ($section) => count($section['questions']), $definition['sections'])) === 0, 422, 'A form needs at least one question.');
+            abort_if($definition['mode'] === 'public' && $definition['allow_response_edit'], 422, 'Anonymous response editing is not available.');
+            $version = DB::table('portal_form_versions')->where('form_id', $form)->where('draft_revision', $draft->revision)->first();
+            abort_if($draft->publication_status === 'closed' && $version !== null, 409, 'A closed version cannot be reopened by retrying publication.');
+            if ($version === null) {
+                $number = (int) DB::table('portal_form_versions')->where('form_id', $form)->max('version_no') + 1;
+                DB::table('portal_form_versions')->insert([
+                    'form_id' => $form, 'version_no' => $number, 'draft_revision' => $draft->revision,
+                    'definition' => $draft->definition, 'published_by' => $current['user']->id, 'published_at' => now(),
+                ]);
+            } else {
+                $number = $version->version_no;
+            }
+            $query->update(['publication_status' => 'published', 'updated_at' => now()]);
+
+            return response()->json(['id' => $form, 'status' => 'published', 'version' => $number]);
+        });
+    }
+
+    public function close(Request $request, int $form): JsonResponse
+    {
+        return $this->sessions->transaction($request, function (array $current) use ($request, $form): JsonResponse {
+            $query = $this->owned($current)->where('id', $form);
+            $draft = (clone $query)->lockForUpdate()->first();
+            abort_if($draft === null, 404);
+            $input = $request->validate(['revision' => ['required', 'integer', 'min:1']]);
+            abort_unless($draft->revision === (int) $input['revision'] && $draft->publication_status !== 'draft', 409);
+            $query->update(['publication_status' => 'closed', 'updated_at' => now()]);
+
+            return response()->json(['id' => $form, 'status' => 'closed']);
+        });
+    }
+
     private function owned(array $current): Builder
     {
         abort_unless($current['state'] === 'completed' && in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true), 403);

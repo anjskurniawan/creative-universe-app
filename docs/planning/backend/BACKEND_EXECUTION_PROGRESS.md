@@ -364,6 +364,12 @@ Handoff tujuan internal Home melalui `target_type`/`target_id` mendukung tiket b
 - PASS Pint tiga berkas, tes Creative Space operasional dan fixture **4 tes / 94 asersi**, serta regresi **114 tes / 2.236 asersi**. Commit pembatalan Design `0c63346` sudah terverifikasi di `main`.
 - Berikutnya FRM-01. Kerjakan draft privat dan preview tanpa respons secara independen dari izin penerbitan dan akses publik OD-14.
 
+## Checkpoint cabang · G07-01 · Penerbitan Form
+
+- Kandidat backend Portal development menambahkan penerbitan dan penutupan oleh pemilik yang memiliki role pembuat aktif. Revisi draft diperiksa sebelum aksi; snapshot definisi tiap versi disimpan terpisah dan versi lama tidak diubah saat draft berikutnya diterbitkan. Preview tetap tidak menyimpan respons.
+- Penerbitan draft tanpa pertanyaan dan edit respons anonim yang belum memiliki kontrak ditolak. Penutupan tidak dapat dibatalkan oleh retry penerbitan versi yang sama. Respons login/publik, tautan, akses kolaborator, ekspor dan retensi belum diimplementasikan pada checkpoint ini; keputusan OD-14 untuk mode tanpa login tidak berarti endpoint pengiriman sudah tersedia.
+- Referensi FRM-01–04 dan Guidebook `ff29bb1`. Kandidat ada pada branch `cu-m1/form-publish`, belum terintegrasi ke main. Pengujian terarah dan Pint dicatat pada handoff kartu; integrasi harus merekonsiliasi tracker.
+
 ## Lanjutan · FRM-01 · Draft privat dan preview Form
 
 - **OPERATIONAL VERIFIED** di Portal development untuk draft privat milik Admin, Manajer atau SPV yang membuatnya. Pengajuan ulang dengan UUID dan definisi yang sama membaca draft tersimpan. Penyimpanan ulang memakai nomor revisi agar editor tidak menimpa perubahan dari tab lain. Mode login menjadi nilai awal dan opsi edit respons dimulai nonaktif. Mode publik dapat dipilih dalam definisi draft.
