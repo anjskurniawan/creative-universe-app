@@ -25,6 +25,19 @@ class UserFactory extends Factory
         ];
     }
 
+    public function p1LocalFixture(): static
+    {
+        return $this->state(fn () => [
+            'name' => 'Fixture Local',
+            'email' => 'local-01@example.invalid',
+            'email_verified_at' => '2026-01-01 00:00:00',
+            'password' => Hash::make('p1-synthetic-local-only'),
+            'remember_token' => null,
+            'created_at' => '2026-01-01 00:00:00',
+            'updated_at' => '2026-01-01 00:00:00',
+        ]);
+    }
+
     /**
      * Indicate that the model's email address should be unverified.
      */
