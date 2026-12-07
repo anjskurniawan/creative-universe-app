@@ -138,8 +138,8 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->login('member', 'employee-one');
         $this->requestFrom('member', 'GET', '/api/portal/onboarding')->assertOk()->assertJsonPath('name', 'José O’Neil');
         $this->requestFrom('member', 'POST', '/api/portal/onboarding', ['name' => 'Different Person'] + $this->profile('demo-business'))->assertUnprocessable();
-        $this->requestFrom('member', 'POST', '/api/portal/onboarding', ['name' => 'josé oneil'] + $this->profile('demo-business'))->assertOk();
-        $this->requestFrom('member', 'GET', '/api/portal/account')->assertOk()->assertJsonPath('name', 'josé oneil');
+        $this->requestFrom('member', 'POST', '/api/portal/onboarding', ['name' => 'josé no eil'] + $this->profile('demo-business'))->assertOk();
+        $this->requestFrom('member', 'GET', '/api/portal/account')->assertOk()->assertJsonPath('name', 'josé no eil');
     }
 
     public function test_regular_support_intake_is_private_and_idempotent(): void
@@ -356,6 +356,19 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('candidate', 'GET', '/api/portal/onboarding')->assertOk()
             ->assertJsonPath('state', 'onboarding_required')->assertJsonPath('name', null);
         $this->assertDatabaseMissing('onboarding_states', ['user_id' => $user]);
+    }
+
+    public function test_onboarding_status_poll_does_not_cache_a_superseded_waiting_state(): void
+    {
+        $this->setUpPortal();
+        $candidate = $this->submitCreative('candidate', 'employee-one');
+        $url = '/api/portal/onboarding';
+        $waiting = $this->requestFrom('candidate', 'GET', $url)->assertOk()->assertJsonPath('state', 'pending');
+        $this->assertTrue($waiting->headers->hasCacheControlDirective('no-store'));
+        $this->login('admin', 'sample-admin');
+        $this->requestFrom('admin', 'POST', "/api/portal/creative-approvals/$candidate/decision", ['decision' => 'rejected'])->assertNoContent();
+        $rejected = $this->requestFrom('candidate', 'GET', $url)->assertOk()->assertExactJson(['state' => 'rejected']);
+        $this->assertTrue($rejected->headers->hasCacheControlDirective('no-store'));
     }
 
     public function test_scheduled_suspension_revokes_sessions_and_only_verified_login_can_read_its_reason(): void
@@ -932,7 +945,13 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('member', 'POST', "$conversations/$conversation/read", ['message_id' => $message + 100])->assertNotFound();
         $this->requestFrom('member', 'POST', "$conversations/$conversation/read", ['message_id' => $message])->assertNoContent();
         $this->requestFrom('member', 'GET', $conversations)->assertOk()->assertJsonPath('data.0.unread_count', 0);
-        $this->requestFrom('member', 'POST', "/api/portal/notifications/$notice/open")->assertOk()->assertJsonPath('destination', $messages);
+        $this->requestFrom('member', 'POST', "/api/portal/notifications/$notice/open")->assertOk()->assertJsonPath('destination', "$messages/$message");
+        $this->requestFrom('member', 'GET', "$messages/$message")->assertOk()->assertJsonPath('id', $message)->assertJsonPath('body', 'Synthetic message');
+        $this->requestFrom('outside', 'GET', "$messages/$message")->assertNotFound();
+        $this->requestFrom('member', 'POST', '/api/portal/logout')->assertNoContent();
+        $this->login('member', 'employee-two');
+        $resume = "/api/portal/home?target_type=notification&target_id=$notice";
+        $this->requestFrom('member', 'GET', $resume)->assertOk()->assertJsonPath('resume.destination', "$messages/$message");
 
         $this->requestFrom('member', 'POST', $messages, ['client_send_id' => (string) Str::uuid(), 'body' => 'Synthetic reply'])->assertCreated();
         $this->requestFrom('manager', 'GET', "$messages?after=$message")->assertOk()->assertJsonPath('data.0.body', 'Synthetic reply');
@@ -941,7 +960,45 @@ class DevelopmentPortalOnboardingTest extends TestCase
         ])->assertNoContent();
         $this->requestFrom('member', 'POST', $messages, ['client_send_id' => (string) Str::uuid(), 'body' => 'No longer permitted'])->assertForbidden();
         $this->requestFrom('manager', 'GET', $messages)->assertOk()->assertJsonPath('total', 2);
+        DB::table('messages')->where('id', $message)->delete();
+        $this->requestFrom('member', 'GET', $resume)->assertOk()->assertJsonPath('resume.destination', $messages);
+        $this->requestFrom('outside', 'GET', $resume)->assertOk()->assertJsonPath('resume.status', 'unavailable');
         $this->assertDatabaseCount('fixture_messages', 0);
+    }
+
+    public function test_message_references_recheck_conversation_and_object_access(): void
+    {
+        $this->setUpPortal();
+        $manager = $this->submitCreative('manager', 'employee-one');
+        $this->login('member', 'employee-two');
+        $this->requestFrom('member', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $member = DB::table('auth_identities')->where('username', 'employee-two')->value('user_id');
+        $candidate = $this->submitCreative('candidate', 'employee-three');
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $tickets = '/api/portal/support/tickets';
+        $ticket = $this->requestFrom('member', 'POST', $tickets, [
+            'key' => (string) Str::uuid(), 'module' => 'portal', 'summary' => 'Synthetic issue', 'description' => 'Synthetic details',
+        ])->assertCreated()->json('id');
+        $root = '/api/portal/messages/conversations';
+        $conversation = $this->requestFrom('manager', 'POST', $root, ['recipient_id' => $member])->assertCreated()->json('id');
+        $messages = "$root/$conversation/messages";
+        $payload = ['client_send_id' => (string) Str::uuid(), 'body' => 'Synthetic reference', 'reference' => ['type' => 'support_ticket', 'id' => $ticket]];
+        $message = $this->requestFrom('manager', 'POST', $messages, $payload)->assertCreated()->json('id');
+        $this->requestFrom('manager', 'POST', $messages, $payload)->assertOk()->assertJsonPath('id', $message);
+        $this->requestFrom('manager', 'POST', $messages, array_diff_key($payload, ['reference' => true]))->assertConflict();
+        $this->requestFrom('member', 'GET', $messages)->assertOk()->assertJsonPath('data.0.has_reference', true)->assertJsonMissingPath('data.0.reference');
+        $this->requestFrom('member', 'GET', "$messages/$message/reference")->assertOk()->assertJsonPath('destination', "$tickets/$ticket");
+        $this->requestFrom('admin', 'GET', "$messages/$message/reference")->assertNotFound();
+        $application = ['type' => 'creative_application', 'id' => $candidate];
+        $other = array_replace($payload, ['client_send_id' => (string) Str::uuid(), 'reference' => $application]);
+        $this->requestFrom('member', 'POST', $messages, $other)->assertUnprocessable();
+        $appMessage = $this->requestFrom('manager', 'POST', $messages, $other)->assertCreated()->json('id');
+        $this->requestFrom('manager', 'GET', "$messages/$appMessage/reference")->assertOk()
+            ->assertJsonPath('destination', "/api/portal/creative-approvals/$candidate");
+        $this->requestFrom('member', 'GET', "$messages/$appMessage/reference")->assertNotFound();
+        $this->approve('admin', $candidate, 'creative_designer')->assertOk();
+        $this->requestFrom('manager', 'GET', "$messages/$appMessage/reference")->assertNotFound();
     }
 
     public function test_design_drafts_are_private_versioned_and_preserve_unconfigured_selections(): void
@@ -978,6 +1035,124 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseCount('conversations', 0);
     }
 
+    public function test_special_design_work_requires_a_grant_or_leader_and_keeps_milestone_history(): void
+    {
+        $designer = $this->setUpDesignReviewTeam();
+        config(['app.development_design_external_categories' => ['souvenir']]);
+        $url = '/api/portal/odcs/design/special';
+        $external = ['key' => (string) Str::uuid(), 'kind' => 'external', 'title' => 'Synthetic external', 'brief' => 'Synthetic brief', 'category' => 'souvenir'];
+        $this->requestFrom('designer', 'POST', $url, $external)->assertForbidden();
+        $grant = "$url/external-categories/souvenir/$designer";
+        $this->requestFrom('designer', 'PUT', $grant)->assertForbidden();
+        $this->requestFrom('spv', 'PUT', $grant)->assertNoContent();
+        $externalId = $this->requestFrom('designer', 'POST', $url, $external)->assertCreated()->json('id');
+        $this->requestFrom('designer', 'POST', $url, $external)->assertOk()->assertJsonPath('id', $externalId);
+        $this->requestFrom('owner', 'GET', "$url/$externalId")->assertNotFound();
+        $this->requestFrom('designer', 'POST', "$url/$externalId/client-acc")->assertNoContent();
+        $this->requestFrom('spv', 'DELETE', $grant)->assertNoContent();
+        $this->requestFrom('designer', 'POST', $url, ['key' => (string) Str::uuid()] + $external)->assertForbidden();
+
+        $big = ['key' => (string) Str::uuid(), 'kind' => 'big_project', 'title' => 'Synthetic project', 'brief' => 'Synthetic CEO direction'];
+        $this->requestFrom('designer', 'POST', $url, $big)->assertForbidden();
+        $project = $this->requestFrom('spv', 'POST', $url, $big)->assertCreated()->json('id');
+        $this->requestFrom('designer', 'GET', "$url/$project")->assertNotFound();
+        $milestones = "$url/$project/milestones";
+        $first = ['title' => 'Concept', 'target' => '2026-12-18', 'designer_id' => $designer];
+        $milestone = $this->requestFrom('spv', 'POST', $milestones, $first)->assertCreated()->json('id');
+        $this->requestFrom('designer', 'GET', "$url/$project")->assertOk()->assertJsonPath('milestones.0.revision', 1);
+        $changed = ['target' => '2026-12-19', 'revision' => 1, 'reason' => 'Synthetic clarification'] + $first;
+        $this->requestFrom('spv', 'PUT', "$milestones/$milestone", $changed)->assertOk()->assertJsonPath('revision', 2);
+        $this->requestFrom('spv', 'PUT', "$milestones/$milestone", $changed)->assertConflict();
+        $this->requestFrom('spv', 'GET', "$url/$project")->assertOk()->assertJsonPath('milestones.0.history.0.target', '2026-12-18');
+        $this->assertDatabaseCount('design_request_allocations', 0);
+    }
+
+    public function test_big_project_confirmation_consumes_shared_capacity_and_closure_requires_recorded_acc(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-07 08:00:00 Asia/Jakarta'));
+        $designer = $this->setUpDesignReviewTeam();
+        config(['app.development_design_calendar' => ['holidays' => [], 'categories' => [
+            'demo' => ['quadrant' => 2, 'minutes' => 300, 'revisions' => 1, 'designers' => [$designer]],
+        ]]]);
+        $root = '/api/portal/odcs/design';
+        $draft = $this->requestFrom('owner', 'POST', "$root/drafts", ['key' => (string) Str::uuid(), 'designer_id' => $designer,
+            'category_code' => 'demo', 'title' => 'Regular request', 'brief' => 'Synthetic', 'mode' => 'auto'])->assertCreated()->json('id');
+        $estimate = "$root/drafts/$draft/estimate";
+        $start = $this->requestFrom('owner', 'GET', $estimate)->assertOk()->json('earliest_date');
+        $project = $this->requestFrom('spv', 'POST', "$root/special", ['key' => (string) Str::uuid(), 'kind' => 'big_project',
+            'title' => 'Synthetic', 'brief' => 'Synthetic', 'requires_ceo_acc' => true])->assertCreated()->json('id');
+        $url = "$root/special/$project";
+        $milestone = $this->requestFrom('spv', 'POST', "$url/milestones", ['title' => 'Concept', 'designer_id' => $designer, 'target' => '2026-12-08'])->assertCreated()->json('id');
+        $item = "$url/milestones/$milestone";
+        $this->requestFrom('designer', 'POST', "$item/estimate", ['revision' => 1, 'minutes' => 360])->assertOk();
+        $this->requestFrom('owner', 'GET', $estimate)->assertOk()->assertJsonPath('earliest_date', $start);
+        $this->requestFrom('designer', 'POST', "$item/confirm", ['revision' => 2])->assertForbidden();
+        $this->requestFrom('spv', 'POST', "$item/confirm", ['revision' => 2])->assertOk();
+        $this->requestFrom('owner', 'GET', $estimate)->assertOk()->assertJsonPath('earliest_date', '2026-12-08');
+        $final = ['handoff_reference' => 'Synthetic softfile receipt'];
+        $this->requestFrom('spv', 'POST', "$url/close", $final)->assertConflict();
+        $this->requestFrom('spv', 'POST', "$url/ceo-decision", ['decision' => 'approved', 'reference' => 'Synthetic interim review'])->assertConflict();
+        $this->requestFrom('spv', 'POST', "$item/finish", ['revision' => 3])->assertOk();
+        $this->requestFrom('spv', 'POST', "$url/close", $final)->assertConflict();
+        $this->requestFrom('designer', 'POST', "$url/ceo-decision", ['decision' => 'approved', 'reference' => 'Synthetic record'])->assertForbidden();
+        $this->requestFrom('spv', 'POST', "$url/ceo-decision", ['decision' => 'approved', 'reference' => 'Synthetic record'])->assertNoContent();
+        $this->requestFrom('spv', 'POST', "$url/close", $final)->assertNoContent();
+        $this->requestFrom('spv', 'POST', "$url/close", $final)->assertNoContent();
+        $this->requestFrom('spv', 'GET', $url)->assertOk()->assertJsonPath('status', 'completed');
+        $this->requestFrom('spv', 'PUT', $item, ['revision' => 4, 'title' => 'Late change', 'reason' => 'Synthetic'])->assertConflict();
+    }
+
+    public function test_urgent_moves_only_after_leader_decision_within_same_quadrant(): void
+    {
+        $designer = $this->setUpDesignReviewTeam();
+        config(['app.development_design_calendar' => ['holidays' => [], 'categories' => [
+            'urgent-demo' => ['quadrant' => 2, 'minutes' => 30, 'revisions' => 1, 'designers' => [$designer]],
+        ]]]);
+        $root = '/api/portal/odcs/design';
+        foreach ([1, 2] as $item) {
+            $draft = $this->requestFrom('owner', 'POST', "$root/drafts", ['key' => (string) Str::uuid(), 'designer_id' => $designer,
+                'category_code' => 'urgent-demo', 'title' => "Synthetic $item", 'brief' => 'Synthetic brief', 'mode' => 'auto'])->assertCreated()->json('id');
+            $id = $this->requestFrom('owner', 'POST', "$root/drafts/$draft/submit", ['revision' => 1])->assertCreated()->json('id');
+            $this->requestFrom('designer', 'POST', "$root/requests/$id/acc")->assertOk();
+        }
+        $task = "$root/requests/$id";
+        $url = "$task/urgent";
+        $this->requestFrom('owner', 'POST', $url, ['reason' => 'Synthetic urgency'])->assertCreated();
+        $this->requestFrom('designer', 'POST', "$task/start")->assertConflict();
+        $decision = ['decision' => 'move', 'position' => 1, 'reason' => 'Synthetic reviewed impact'];
+        $this->requestFrom('owner', 'POST', "$url/decision", $decision)->assertForbidden();
+        $this->requestFrom('spv', 'POST', "$url/decision", $decision)->assertOk()->assertJsonCount(1, 'affected');
+        $this->requestFrom('spv', 'POST', "$url/decision", $decision)->assertOk();
+        $this->requestFrom('designer', 'POST', "$task/start")->assertOk();
+    }
+
+    public function test_design_reassignment_preserves_snapshot_and_revokes_previous_participant(): void
+    {
+        $designer = $this->setUpDesignReviewTeam();
+        $replacement = DB::table('auth_identities')->where('username', 'employee-two')->value('user_id');
+        $root = '/api/portal/odcs/design';
+        config(['app.development_design_calendar' => ['holidays' => [], 'categories' => [
+            'demo' => ['quadrant' => 2, 'minutes' => 90, 'revisions' => 1, 'designers' => [$designer, $replacement]],
+        ]]]);
+        $draft = $this->requestFrom('owner', 'POST', "$root/drafts", ['key' => (string) Str::uuid(), 'designer_id' => $designer,
+            'category_code' => 'demo', 'title' => 'Synthetic', 'brief' => 'Synthetic brief', 'mode' => 'auto'])->assertCreated()->json('id');
+        $id = $this->requestFrom('owner', 'POST', "$root/drafts/$draft/submit", ['revision' => 1])->assertCreated()->json('id');
+        $task = "$root/requests/$id";
+        $conversation = $this->requestFrom('designer', 'POST', "$task/acc")->assertOk()->json('conversation_id');
+        $this->requestFrom('designer', 'POST', "$task/start")->assertOk();
+        $change = ['key' => (string) Str::uuid(), 'expected_designer' => $designer, 'designer_id' => $replacement, 'reason' => 'leave'];
+        $this->requestFrom('owner', 'POST', "$task/reassign", $change)->assertForbidden();
+        $this->requestFrom('spv', 'POST', "$task/reassign", $change)->assertOk()->assertJsonPath('designer_id', $replacement);
+        $this->requestFrom('spv', 'POST', "$task/reassign", $change)->assertOk();
+        $this->assertDatabaseCount('design_reassignments', 1);
+        $this->assertDatabaseHas('design_requests', ['id' => $id, 'designer_id' => $replacement, 'status' => 'queued', 'accepted_minutes' => 90, 'first_started_at' => null]);
+        $this->assertDatabaseHas('design_work_sessions', ['design_request_id' => $id, 'designer_id' => $designer, 'end_reason' => 'reassigned']);
+        $this->assertSame(90, (int) DB::table('design_request_allocations')->where('design_request_id', $id)->sum('minutes'));
+        $this->requestFrom('designer', 'GET', "/api/portal/messages/conversations/$conversation/messages")->assertNotFound();
+        $this->requestFrom('spv', 'POST', "$task/start")->assertOk();
+        $this->assertDatabaseHas('design_work_sessions', ['design_request_id' => $id, 'active_designer_id' => $replacement]);
+    }
+
     public function test_design_capacity_counts_pending_briefs_and_revalidates_manual_target_at_acc(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-04 08:00:00 Asia/Jakarta'));
@@ -985,10 +1160,10 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $designer = $this->submitCreative('designer', 'employee-two');
         $this->login('owner', 'employee-one');
         $this->requestFrom('owner', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
-        $this->login('outside', 'employee-three');
-        $this->requestFrom('outside', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $manager = $this->submitCreative('manager', 'employee-three');
         $this->login('admin', 'sample-admin');
         $this->approve('admin', $designer, 'creative_designer')->assertOk();
+        $this->approve('admin', $manager, 'manager')->assertOk();
         $root = '/api/portal/odcs/design';
         $makeDraft = function (string $category, string $mode, ?string $date = null) use ($root, $designer): int {
             return $this->requestFrom('owner', 'POST', "$root/drafts", [
@@ -1006,7 +1181,7 @@ class DevelopmentPortalOnboardingTest extends TestCase
                 'demo-long' => ['quadrant' => 3, 'minutes' => 300, 'revisions' => 2, 'designers' => [$designer]],
             ],
         ]]);
-        $this->requestFrom('outside', 'GET', "$root/drafts/$manual/estimate")->assertNotFound();
+        $this->requestFrom('manager', 'GET', "$root/drafts/$manual/estimate")->assertNotFound();
         $this->requestFrom('owner', 'GET', "$root/drafts/$manual/estimate")->assertOk()
             ->assertExactJson(['earliest_date' => '2026-12-04', 'manual_feasible' => true]);
         $low = $this->requestFrom('owner', 'POST', "$root/drafts/$manual/submit", ['revision' => 1])->assertCreated()->json('id');
@@ -1015,8 +1190,8 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $priority = $makeDraft('demo-high', 'auto');
         $high = $this->requestFrom('owner', 'POST', "$root/drafts/$priority/submit", ['revision' => 1])->assertCreated()->json('id');
         $this->assertDatabaseCount('design_request_allocations', 0);
-        $this->requestFrom('outside', 'GET', "$root/requests/$low")->assertNotFound();
-        $this->requestFrom('outside', 'GET', "$root/requests")->assertOk()->assertJsonPath('total', 0);
+        $this->requestFrom('manager', 'GET', "$root/requests/$low")->assertNotFound();
+        $this->requestFrom('manager', 'GET', "$root/requests")->assertOk()->assertJsonPath('total', 0);
         $this->requestFrom('designer', 'GET', "$root/requests?status=pending")->assertOk()->assertJsonPath('total', 2);
         $this->requestFrom('designer', 'POST', "$root/requests/$low/acc")->assertUnprocessable()->assertJsonPath('earliest_date', '2026-12-05');
         $this->assertDatabaseCount('design_request_allocations', 0);
@@ -1030,6 +1205,28 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('designer', 'POST', "$root/requests/$low/acc")->assertOk()->assertJsonPath('conversation_id', $accepted);
         $this->assertDatabaseHas('design_request_allocations', ['design_request_id' => $low, 'work_date' => '2026-12-04', 'minutes' => 60]);
         $this->assertDatabaseHas('design_request_allocations', ['design_request_id' => $low, 'work_date' => '2026-12-05', 'minutes' => 60]);
+        $url = "$root/requests/$low/target-changes";
+        $change = ['key' => (string) Str::uuid(), 'requested_date' => '2026-12-09', 'reason' => 'Synthetic deadline change'];
+        $this->requestFrom('designer', 'POST', $url, $change)->assertForbidden();
+        $request = $this->requestFrom('owner', 'POST', $url, $change)->assertCreated()->assertJsonPath('status', 'pending')
+            ->assertJsonPath('previous_target', '2026-12-05')->json('id');
+        $this->requestFrom('owner', 'POST', $url, $change)->assertOk()->assertJsonPath('id', $request);
+        $this->requestFrom('owner', 'POST', $url, array_replace($change, ['reason' => 'Different reason']))->assertConflict();
+        $this->requestFrom('owner', 'POST', $url, array_replace($change, ['key' => (string) Str::uuid()]))->assertConflict();
+        $this->assertDatabaseHas('design_requests', ['id' => $low, 'status' => 'queued', 'target_date' => '2026-12-05']);
+        $decision = "$url/$request/decision";
+        $this->requestFrom('designer', 'POST', $decision, ['decision' => 'approved'])->assertForbidden();
+        $this->requestFrom('manager', 'POST', $decision, ['decision' => 'approved'])->assertOk()->assertJsonPath('status', 'approved');
+        $this->requestFrom('manager', 'POST', $decision, ['decision' => 'approved'])->assertOk()->assertJsonPath('status', 'approved');
+        $this->requestFrom('manager', 'POST', $decision, ['decision' => 'rejected'])->assertConflict();
+        $this->assertDatabaseHas('design_requests', ['id' => $low, 'status' => 'queued', 'target_date' => '2026-12-09']);
+        $this->assertDatabaseHas('design_target_changes', ['id' => $request, 'decided_by' => $manager, 'previous_target' => '2026-12-05', 'requested_date' => '2026-12-09']);
+        $earlier = array_replace($change, ['key' => (string) Str::uuid(), 'requested_date' => '2026-12-04']);
+        $earlierId = $this->requestFrom('owner', 'POST', $url, $earlier)->assertCreated()->json('id');
+        $this->requestFrom('manager', 'POST', "$url/$earlierId/decision", ['decision' => 'approved'])->assertConflict();
+        $this->requestFrom('manager', 'POST', "$url/$earlierId/decision", ['decision' => 'rejected'])->assertOk()->assertJsonPath('status', 'rejected');
+        $this->assertDatabaseHas('design_requests', ['id' => $low, 'target_date' => '2026-12-09']);
+        $this->assertSame(2, DB::table('design_request_allocations')->where('design_request_id', $low)->count());
         $long = $makeDraft('demo-long', 'manual', '2026-12-08');
         $this->requestFrom('owner', 'GET', "$root/drafts/$long/estimate")->assertOk()
             ->assertExactJson(['earliest_date' => '2026-12-09', 'manual_feasible' => false]);
@@ -1042,10 +1239,12 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2026-12-04 08:00:00 Asia/Jakarta'));
         $this->setUpPortal();
         $designer = $this->submitCreative('designer', 'employee-two');
+        $manager = $this->submitCreative('manager', 'employee-three');
         $this->login('owner', 'employee-one');
         $this->requestFrom('owner', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
         $this->login('admin', 'sample-admin');
         $this->approve('admin', $designer, 'creative_designer')->assertOk();
+        $this->approve('admin', $manager, 'manager')->assertOk();
         config(['app.development_design_calendar' => [
             'holidays' => [], 'categories' => ['demo' => ['quadrant' => 2, 'minutes' => 300, 'revisions' => 1, 'designers' => [$designer]]],
         ]]);
@@ -1098,6 +1297,16 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('admin', 'POST', "/api/portal/accounts/$designer/transfer", [
             'department_code' => 'demo-business', 'reason' => 'Synthetic departure',
         ])->assertNoContent();
+        $review = DB::table('notifications')->where('type', 'design_assignment_review_required')->sole();
+        $this->assertDatabaseHas('notification_recipients', ['notification_id' => $review->id, 'user_id' => $manager]);
+        $this->requestFrom('manager', 'POST', "$inbox/$review->id/open")->assertOk()
+            ->assertJsonPath('destination', '/api/portal/dashboard/leadership/design');
+        $this->requestFrom('owner', 'POST', "$inbox/$review->id/open")->assertNotFound();
+        $this->assertDatabaseHas('design_requests', ['id' => $id, 'status' => 'queued', 'designer_id' => $designer]);
+        $this->requestFrom('admin', 'POST', "/api/portal/accounts/$designer/transfer", [
+            'department_code' => 'demo-business', 'reason' => 'Synthetic departure',
+        ])->assertNoContent();
+        $this->assertSame(1, DB::table('notifications')->where('type', 'design_assignment_review_required')->count());
         $this->requestFrom('designer', 'GET', $messages)->assertNotFound();
         $this->requestFrom('designer', 'GET', "$root/requests/$id")->assertNotFound();
         $this->requestFrom('designer', 'POST', "$inbox/$notice/open")->assertNotFound()->assertJsonPath('code', 'target_unavailable');
@@ -1203,8 +1412,12 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('designer', 'POST', "$first/estimate-minor", ['version' => 3] + $estimate)->assertConflict();
 
         $this->requestFrom('designer', 'POST', "$third/start")->assertOk();
-        $this->requestFrom('designer', 'POST', "$third/outputs", ['key' => (string) Str::uuid(), 'output' => 'Third result'])->assertCreated();
+        $this->requestFrom('designer', 'POST', "$third/outputs", ['key' => (string) Str::uuid(), 'output' => 'Third result',
+            'file' => UploadedFile::fake()->createWithContent('synthetic.txt', 'Private design content')])->assertCreated();
+        $this->requestFrom('owner', 'GET', "$third/outputs/1/file")->assertNotFound();
         $this->requestFrom('spv', 'POST', "$third/review-spv", $approve)->assertOk();
+        $file = $this->requestFrom('owner', 'GET', "$third/outputs/1/file")->assertOk();
+        $this->assertSame('Private design content', $file->getContent());
         $this->requestFrom('owner', 'POST', "$third/review-orderer", $approve)->assertOk()->assertJsonPath('status', 'handoff');
         $this->travel(24)->hours();
         $this->login('owner', 'employee-three');
@@ -1212,6 +1425,15 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('owner', 'GET', "$second/timing")->assertOk()->assertJsonPath('status', 'orderer_review');
         $this->requestFrom('owner', 'POST', "$third/review-orderer", $approve)->assertOk()->assertJsonPath('status', 'handoff');
         $this->assertDatabaseCount('design_orderer_reviews', 3);
+        $this->requestFrom('owner', 'POST', "$third/handoff", ['version' => 1, 'mode' => 'softfile'])->assertNoContent();
+        $this->login('designer', 'employee-one');
+        $this->requestFrom('designer', 'POST', "$third/handoff/confirm", [])->assertNotFound();
+        $this->requestFrom('owner', 'POST', "$third/handoff/confirm", [])->assertNoContent();
+        $blockedDraft = $this->requestFrom('owner', 'POST', "$root/drafts", ['key' => (string) Str::uuid(), 'title' => 'Pending rating'])->assertCreated()->json('id');
+        $this->requestFrom('owner', 'POST', "$root/drafts/$blockedDraft/submit", ['revision' => 1])->assertConflict()->assertJsonPath('message', 'Rate the completed Design task before submitting a new request.');
+        $this->requestFrom('owner', 'POST', "$third/rating", ['stars' => 5])->assertNoContent();
+        $this->requestFrom('owner', 'POST', "$third/rating", ['stars' => 5])->assertNoContent();
+        $this->requestFrom('owner', 'POST', "$third/rating", ['stars' => 4])->assertConflict();
     }
 
     public function test_design_replacement_is_atomic_and_keeps_the_original_delivery_history(): void
@@ -1278,6 +1500,20 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseCount('design_requests', 2);
         $this->assertDatabaseCount('design_orderer_reviews', 1);
         $this->assertDatabaseHas('design_cancellations', ['id' => $cancellation, 'status' => 'superseded']);
+        $rework = "$root/requests/$replacement";
+        $this->requestFrom('owner', 'POST', "$task/rating", ['stars' => 5])->assertConflict();
+        $this->requestFrom('designer', 'POST', "$rework/acc")->assertOk();
+        $this->requestFrom('designer', 'POST', "$rework/start")->assertOk();
+        $this->requestFrom('designer', 'POST', "$rework/outputs", ['key' => (string) Str::uuid(), 'output' => 'Replacement result'])->assertCreated();
+        $this->requestFrom('spv', 'POST', "$rework/review-spv", ['version' => 1, 'decision' => 'approve'])->assertOk();
+        $this->requestFrom('owner', 'POST', "$rework/review-orderer", ['version' => 1, 'decision' => 'approve'])->assertOk();
+        $this->requestFrom('owner', 'POST', "$rework/handoff", ['version' => 1, 'mode' => 'print'])->assertUnprocessable();
+        $this->requestFrom('owner', 'POST', "$rework/handoff", ['version' => 1, 'mode' => 'print', 'ga_reference' => 'GA-SYNTHETIC'])->assertNoContent();
+        $this->requestFrom('owner', 'POST', "$rework/handoff/confirm")->assertNotFound();
+        $this->requestFrom('designer', 'POST', "$rework/handoff/confirm")->assertNoContent();
+        $this->requestFrom('owner', 'POST', "$rework/rating", ['stars' => 5])->assertNoContent();
+        $this->requestFrom('owner', 'GET', $task)->assertOk()->assertJsonPath('rating', 5);
+        $this->requestFrom('owner', 'GET', $rework)->assertOk()->assertJsonPath('rating', 5);
     }
 
     public function test_design_manual_pauses_are_supervised_and_bound_to_the_active_work_session(): void
@@ -1400,6 +1636,80 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseHas('design_cancellations', ['id' => $request, 'status' => 'superseded']);
     }
 
+    public function test_creative_assessment_requires_an_explicit_rubric_and_publishes_an_immutable_snapshot(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-07 08:00:00 Asia/Jakarta'));
+        $this->setUpPortal();
+        $designer = $this->submitCreative('designer', 'employee-one');
+        $manager = $this->submitCreative('manager', 'employee-two');
+        $this->login('hrd', 'employee-three');
+        $this->requestFrom('hrd', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $hrd = DB::table('auth_identities')->where('username', 'employee-three')->value('user_id');
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $designer, 'creative_designer')->assertOk();
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $url = "/api/portal/creative-space/assessments/$designer/2026-12";
+        $main = ['revision' => 0, 'scores' => ['collaborative' => 6, 'performance' => 7]];
+        $this->requestFrom('manager', 'PUT', $url, $main)->assertServiceUnavailable();
+        config(['app.development_creative_assessment_rubrics.2026-12' => ['version' => 'synthetic-v1', 'maximum' => ['collaborative' => 10, 'performance' => 10, 'hrd' => 10]]]);
+        $this->requestFrom('manager', 'PUT', $url, $main)->assertOk()->assertJsonPath('revision', 1);
+        $this->requestFrom('manager', 'POST', "$url/publish", ['revision' => 1])->assertConflict();
+        $attendance = ['revision' => 1, 'scores' => ['hrd' => 9], 'attendance' => ['reference' => 'synthetic-period', 'present_days' => 3]];
+        $this->requestFrom('hrd', 'PUT', $url, $attendance)->assertForbidden();
+        $this->requestFrom('admin', 'PUT', "/api/portal/accounts/$hrd/assessment-hrd", ['granted' => true])->assertNoContent();
+        $this->requestFrom('hrd', 'PUT', $url, $attendance)->assertOk()->assertJsonPath('revision', 2);
+        $this->requestFrom('admin', 'POST', "$url/publish", ['revision' => 2])->assertForbidden();
+        $this->requestFrom('manager', 'POST', "$url/publish", ['revision' => 2])->assertOk()->assertJsonPath('version', 1)->assertJsonPath('total', 22);
+        $this->requestFrom('manager', 'POST', "$url/publish", ['revision' => 2])->assertOk()->assertJsonPath('version', 1);
+        $report = "/api/portal/creative-space/reports/$designer/2026-12";
+        $this->requestFrom('hrd', 'GET', $report)->assertForbidden();
+        $this->requestFrom('designer', 'GET', $report)->assertOk()->assertJsonPath('total', 22);
+        $this->requestFrom('designer', 'GET', "$report/summary")->assertOk()->assertExactJson(['version' => 1, 'total' => 22]);
+        $this->requestFrom('admin', 'POST', "$url/correct", ['revision' => 2, 'reason' => 'Synthetic correction'])->assertOk()->assertJsonPath('revision', 3);
+        $this->requestFrom('designer', 'GET', $report)->assertOk()->assertJsonPath('version', 1);
+        $this->requestFrom('manager', 'PUT', $url, ['revision' => 3, 'scores' => ['performance' => 8]])->assertOk()->assertJsonPath('revision', 4);
+        $this->requestFrom('manager', 'POST', "$url/publish", ['revision' => 4])->assertOk()->assertJsonPath('version', 2)->assertJsonPath('total', 23);
+        $this->assertSame(22, json_decode(DB::table('creative_assessment_reports')->where('version', 1)->value('snapshot'), true)['total']);
+        $this->requestFrom('designer', 'GET', "$report?version=1")->assertForbidden();
+        $this->requestFrom('admin', 'GET', "$report?version=1")->assertOk()->assertJsonPath('total', 22);
+        $pdf = $this->requestFrom('designer', 'GET', "$report/pdf")->assertOk()->assertHeader('Content-Type', 'application/pdf')->getContent();
+        $this->assertStringStartsWith('%PDF-', $pdf);
+        $this->assertStringContainsString('Total: 23', $pdf);
+        $this->requestFrom('hrd', 'GET', "$report/pdf")->assertForbidden();
+        $this->requestFrom('admin', 'POST', "/api/portal/accounts/$designer/resign")->assertNoContent();
+        $this->requestFrom('designer', 'GET', $report)->assertUnauthorized();
+        $this->requestFrom('manager', 'GET', $report)->assertOk()->assertJsonPath('version', 2);
+        $this->assertDatabaseCount('fixture_assessment_reports', 0);
+    }
+
+    public function test_creative_work_profile_uses_one_internal_source_with_audited_updates(): void
+    {
+        $this->setUpPortal();
+        $designer = $this->submitCreative('designer', 'employee-one');
+        $manager = $this->submitCreative('manager', 'employee-two');
+        $this->login('owner', 'employee-three');
+        $this->requestFrom('owner', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $designer, 'creative_designer')->assertOk();
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $root = '/api/portal/creative-space';
+        $url = "$root/showcase/$designer/work-profile";
+        $payload = ['job_title' => 'Synthetic Designer', 'specializations' => ['packaging'], 'availability' => 'available'];
+        $this->requestFrom('manager', 'PUT', $url, $payload)->assertServiceUnavailable();
+        config(['app.development_creative_profile_specializations' => ['packaging']]);
+        $this->requestFrom('designer', 'PUT', $url, $payload)->assertForbidden();
+        $this->requestFrom('manager', 'PUT', $url, ['specializations' => ['unknown']] + $payload)->assertUnprocessable();
+        $this->requestFrom('manager', 'PUT', $url, $payload)->assertOk()->assertJsonPath('member.availability', 'available');
+        $this->requestFrom('manager', 'PUT', $url, $payload)->assertOk();
+        $this->assertSame(1, DB::table('account_admin_events')->where('action', 'creative_work_profile_updated')->count());
+        $this->requestFrom('designer', 'GET', "$root/directory")->assertOk()->assertJsonFragment(['job_title' => 'Synthetic Designer']);
+        $this->requestFrom('designer', 'GET', "$root/showcase/$designer")->assertOk()->assertJsonPath('member.specializations.0', 'packaging')->assertJsonMissingPath('member.availability');
+        $this->requestFrom('owner', 'GET', "$root/showcase/$designer")->assertForbidden();
+        $this->requestFrom('admin', 'POST', "/api/portal/accounts/$designer/resign")->assertNoContent();
+        $this->requestFrom('manager', 'GET', "$root/showcase/$designer")->assertNotFound();
+        $this->assertDatabaseHas('creative_work_profiles', ['user_id' => $designer, 'job_title' => 'Synthetic Designer']);
+    }
+
     public function test_creative_space_reads_live_membership_and_keeps_authorized_history(): void
     {
         $designer = $this->setUpDesignReviewTeam();
@@ -1513,8 +1823,126 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->assertDatabaseCount('fixture_form_responses', 0);
     }
 
+    public function test_form_owner_publishes_immutable_revisions_and_closes(): void
+    {
+        $this->setUpDesignReviewTeam();
+        $root = '/api/portal/forms/drafts';
+        $definition = ['title' => 'Synthetic', 'sections' => [['key' => 'main', 'questions' => [
+            ['key' => 'q', 'label' => 'Question', 'type' => 'short_text', 'required' => true],
+        ]]]];
+        $id = $this->requestFrom('spv', 'POST', $root, ['key' => (string) Str::uuid(), 'definition' => $definition])->assertCreated()->json('id');
+        $this->requestFrom('admin', 'POST', "$root/$id/publish", ['revision' => 1])->assertNotFound();
+        $this->requestFrom('owner', 'POST', "$root/$id/publish", ['revision' => 1])->assertForbidden();
+        $this->requestFrom('spv', 'POST', "$root/$id/preview", ['revision' => 1, 'answers' => ['q' => 'Example']])->assertOk();
+        $this->assertDatabaseCount('fixture_form_responses', 0);
+        $this->requestFrom('spv', 'POST', "$root/$id/publish", ['revision' => 1])->assertOk()->assertJsonPath('version', 1)->assertJsonPath('status', 'published');
+        $responses = "/api/portal/forms/$id/responses";
+        $submission = ['key' => (string) Str::uuid(), 'version' => 1, 'answers' => ['q' => 'Synthetic answer']];
+        $this->requestFrom('anon', 'POST', $responses, $submission)->assertUnauthorized();
+        $this->requestFrom('owner', 'POST', $responses, array_replace($submission, ['answers' => []]))->assertUnprocessable();
+        $response = $this->requestFrom('owner', 'POST', $responses, $submission)->assertCreated()->json('id');
+        $this->requestFrom('owner', 'POST', $responses, $submission)->assertOk()->assertJsonPath('id', $response);
+        $this->requestFrom('owner', 'GET', $responses)->assertNotFound();
+        $this->requestFrom('spv', 'GET', "$responses?version=2")->assertOk()->assertJsonPath('total', 0);
+        $this->requestFrom('spv', 'GET', $responses)->assertOk()->assertJsonPath('data.0.answers.q', 'Synthetic answer')->assertJsonMissingPath('data.0.user_id');
+        $this->requestFrom('owner', 'GET', "$responses/export")->assertNotFound();
+        $csv = $this->requestFrom('spv', 'GET', "$responses/export?version=1")->assertOk()->streamedContent();
+        $this->assertStringContainsString('Synthetic answer', $csv);
+        $this->assertStringNotContainsString('user_id', $csv);
+        $first = DB::table('portal_form_versions')->where('form_id', $id)->first();
+        $definition['title'] = 'Second';
+        $this->requestFrom('spv', 'PUT', "$root/$id", ['revision' => 1, 'definition' => $definition])->assertOk();
+        $this->requestFrom('spv', 'POST', "$root/$id/publish", ['revision' => 1])->assertConflict();
+        $this->requestFrom('spv', 'POST', "$root/$id/publish", ['revision' => 2])->assertOk()->assertJsonPath('version', 2);
+        $this->requestFrom('owner', 'POST', $responses, array_replace($submission, ['version' => 2, 'key' => (string) Str::uuid()]))->assertConflict();
+        $this->requestFrom('owner', 'PUT', "$responses/$response", ['answers' => ['q' => 'No edit by default']])->assertConflict();
+        $this->assertDatabaseCount('portal_form_versions', 2);
+        $this->assertSame($first->definition, DB::table('portal_form_versions')->where('id', $first->id)->value('definition'));
+        $this->requestFrom('admin', 'POST', "$root/$id/close", ['revision' => 2])->assertNotFound();
+        $this->requestFrom('spv', 'POST', "$root/$id/close", ['revision' => 1])->assertConflict();
+        $this->requestFrom('spv', 'POST', "$root/$id/close", ['revision' => 2])->assertOk()->assertJsonPath('status', 'closed');
+        $this->requestFrom('spv', 'POST', "$root/$id/publish", ['revision' => 2])->assertConflict();
+    }
+
+    public function test_form_response_access_is_scoped_and_edits_use_the_original_version(): void
+    {
+        $this->setUpDesignReviewTeam();
+        $drafts = '/api/portal/forms/drafts';
+        $definition = ['title' => 'Synthetic', 'allow_response_edit' => true, 'sections' => [['key' => 'main', 'questions' => [
+            ['key' => 'q', 'label' => 'Question', 'type' => 'short_text', 'required' => true],
+        ]]]];
+        $id = $this->requestFrom('spv', 'POST', $drafts, ['key' => (string) Str::uuid(), 'definition' => $definition])->assertCreated()->json('id');
+        $this->requestFrom('spv', 'POST', "$drafts/$id/publish", ['revision' => 1])->assertOk();
+        $responses = "/api/portal/forms/$id/responses";
+        $response = $this->requestFrom('owner', 'POST', $responses, ['key' => (string) Str::uuid(), 'version' => 1, 'answers' => ['q' => 'First']])->assertCreated()->json('id');
+        $original = DB::table('portal_form_responses')->where('id', $response)->first();
+        $definition['sections'][0]['questions'][0]['key'] = 'new';
+        $this->requestFrom('spv', 'PUT', "$drafts/$id", ['revision' => 1, 'definition' => $definition])->assertOk();
+        $this->requestFrom('spv', 'POST', "$drafts/$id/publish", ['revision' => 2])->assertOk();
+        $this->requestFrom('owner', 'PUT', "$responses/$response", ['answers' => ['new' => 'Wrong version']])->assertUnprocessable();
+        $this->requestFrom('admin', 'PUT', "$responses/$response", ['answers' => ['q' => 'Unowned']])->assertNotFound();
+        $this->requestFrom('owner', 'PUT', "$responses/$response", ['answers' => ['q' => 'Edited']])->assertOk()->assertJsonPath('id', $response);
+        $this->assertDatabaseHas('portal_form_responses', ['id' => $response, 'version_id' => $original->version_id, 'submitted_at' => $original->submitted_at]);
+        $this->assertNotNull(DB::table('portal_form_responses')->where('id', $response)->value('edited_at'));
+
+        $reader = DB::table('users')->where('id', '!=', $original->user_id)->whereIn('id', DB::table('auth_identities')->where('provider', 'local')->select('user_id'))->sole()->id;
+        $grant = "$responses/access/$reader";
+        $this->requestFrom('admin', 'PUT', $grant, ['read' => true, 'export' => true])->assertNotFound();
+        $this->requestFrom('spv', 'PUT', $grant, ['read' => true, 'export' => false])->assertNoContent();
+        $this->requestFrom('admin', 'GET', $responses)->assertOk()->assertJsonPath('data.0.answers.q', 'Edited');
+        $this->requestFrom('admin', 'GET', "$responses/export")->assertNotFound();
+        $this->requestFrom('spv', 'PUT', $grant, ['read' => true, 'export' => true])->assertNoContent();
+        $this->requestFrom('admin', 'GET', "$responses/export")->assertOk();
+        $this->assertDatabaseHas('portal_form_response_exports', ['form_id' => $id, 'actor_id' => $reader]);
+        $this->requestFrom('spv', 'PUT', $grant, ['read' => false, 'export' => false])->assertNoContent();
+        $this->requestFrom('admin', 'GET', $responses)->assertNotFound();
+    }
+
+    public function test_form_publication_rejects_empty_and_unsupported_anonymous_edit(): void
+    {
+        $this->setUpDesignReviewTeam();
+        $root = '/api/portal/forms/drafts';
+        $definition = ['title' => 'Synthetic', 'sections' => []];
+        $id = $this->requestFrom('spv', 'POST', $root, ['key' => (string) Str::uuid(), 'definition' => $definition])->assertCreated()->json('id');
+        $this->requestFrom('spv', 'POST', "$root/$id/publish", ['revision' => 1])->assertUnprocessable();
+        $definition['mode'] = 'public';
+        $definition['allow_response_edit'] = true;
+        $definition['sections'] = [['key' => 'main', 'questions' => [['key' => 'q', 'label' => 'Question', 'type' => 'short_text', 'required' => true]]]];
+        $this->requestFrom('spv', 'PUT', "$root/$id", ['revision' => 1, 'definition' => $definition])->assertOk();
+        $this->requestFrom('spv', 'POST', "$root/$id/publish", ['revision' => 2])->assertUnprocessable();
+        $this->assertDatabaseCount('portal_form_versions', 0);
+    }
+
+    public function test_public_form_accepts_only_current_open_version_and_admin_can_remove_response_manually(): void
+    {
+        $this->setUpDesignReviewTeam();
+        $drafts = '/api/portal/forms/drafts';
+        $definition = ['title' => 'Synthetic public', 'mode' => 'public', 'sections' => [['key' => 'main', 'questions' => [
+            ['key' => 'q', 'label' => 'Question', 'type' => 'short_text', 'required' => true],
+        ]]]];
+        $form = $this->requestFrom('spv', 'POST', $drafts, ['key' => (string) Str::uuid(), 'definition' => $definition])->assertCreated()->json('id');
+        $public = "/api/portal/forms/$form/public";
+        $payload = ['version' => 1, 'key' => (string) Str::uuid(), 'answers' => ['q' => 'Synthetic public answer']];
+        $this->requestFrom('anon', 'POST', $public, $payload)->assertNotFound();
+        $this->requestFrom('spv', 'POST', "$drafts/$form/publish", ['revision' => 1])->assertOk();
+        $this->requestFrom('anon', 'GET', $public)->assertOk()->assertJsonPath('version', 1);
+        $id = $this->requestFrom('anon', 'POST', $public, $payload)->assertCreated()->json('id');
+        $this->requestFrom('anon', 'POST', $public, $payload)->assertOk()->assertJsonPath('id', $id);
+        $this->assertDatabaseHas('portal_form_responses', ['id' => $id, 'user_id' => null]);
+        $responses = "/api/portal/forms/$form/responses";
+        $this->requestFrom('anon', 'GET', "$responses/export")->assertUnauthorized();
+        $this->requestFrom('anon', 'PUT', "$responses/$id", ['answers' => ['q' => 'Denied']])->assertUnauthorized();
+        $this->requestFrom('spv', 'POST', "$drafts/$form/close", ['revision' => 1])->assertOk();
+        $this->requestFrom('anon', 'POST', $public, $payload)->assertNotFound();
+        $this->requestFrom('spv', 'DELETE', "$responses/$id", ['reason' => 'Synthetic retention action'])->assertForbidden();
+        $this->requestFrom('admin', 'DELETE', "$responses/$id", ['reason' => 'Synthetic retention action'])->assertNoContent();
+        $this->assertDatabaseMissing('portal_form_responses', ['id' => $id]);
+        $this->assertDatabaseHas('portal_form_retention_events', ['form_id' => $form, 'response_id' => $id]);
+    }
+
     public function test_internal_video_and_photo_intake_preserve_briefs_and_versioned_video_acc(): void
     {
+        $this->travelTo(CarbonImmutable::parse('2026-12-07 08:00:00 Asia/Jakarta'));
         $this->setUpPortal();
         $manager = $this->submitCreative('manager', 'employee-one');
         $crew = $this->submitCreative('crew', 'employee-two');
@@ -1564,8 +1992,162 @@ class DevelopmentPortalOnboardingTest extends TestCase
         $this->requestFrom('manager', 'GET', "$root?kind=photo")->assertOk()->assertJsonPath('data.0.id', $photo);
         $this->requestFrom('manager', 'POST', "$root/$photo/brief-acc", ['version' => 1])->assertNotFound();
         $this->requestFrom('crew', 'GET', "$root/$photo")->assertNotFound();
+        $url = "$root/$photo/moodboards";
+        $board = ['key' => (string) Str::uuid(), 'notes' => 'Synthetic lighting reference'];
+        $this->requestFrom('crew', 'POST', $url, $board)->assertForbidden();
+        $this->requestFrom('manager', 'PUT', "$url/assignment", ['user_id' => $crew])->assertNoContent();
+        $this->requestFrom('crew', 'POST', $url, $board)->assertCreated()->assertJsonPath('version', 1);
+        $this->requestFrom('crew', 'POST', $url, $board)->assertOk()->assertJsonPath('version', 1);
+        $this->requestFrom('owner', 'GET', $url)->assertOk()->assertJsonPath('data.0.notes', $board['notes']);
+        $this->requestFrom('manager', 'POST', "$url/1/decision", ['decision' => 'approved'])->assertNotFound();
+        $this->requestFrom('owner', 'POST', "$url/1/decision", ['decision' => 'changes_requested', 'feedback' => 'Synthetic changes'])->assertOk();
+        $second = ['key' => (string) Str::uuid(), 'notes' => 'Synthetic updated moodboard'];
+        $this->requestFrom('crew', 'POST', $url, $second)->assertCreated()->assertJsonPath('version', 2);
+        $this->requestFrom('owner', 'POST', "$url/1/decision", ['decision' => 'approved'])->assertConflict();
+        $this->requestFrom('owner', 'POST', "$url/2/decision", ['decision' => 'approved'])->assertOk()->assertJsonPath('decision', 'approved');
+        $this->requestFrom('owner', 'GET', $url)->assertOk()->assertJsonPath('data.1.feedback', 'Synthetic changes');
+        $this->requestFrom('manager', 'PUT', "$root/$video/assignments/shooting", ['version' => 3, 'user_id' => $crew, 'reason' => 'Shared session'])->assertOk();
+        $calendar = '/api/portal/odcs/production/agendas';
+        $slot = ['tasks' => [$photo, $video], 'pic' => $crew, 'date' => '2026-12-15', 'starts_at' => '09:00', 'ends_at' => '10:00', 'location' => 'Studio A'];
+        $this->requestFrom('owner', 'POST', $calendar, $slot)->assertForbidden();
+        $agenda = $this->requestFrom('manager', 'POST', $calendar, $slot)->assertCreated()->json('id');
+        $this->requestFrom('manager', 'POST', $calendar, $slot)->assertConflict();
+        $another = DB::table('production_requests')->insertGetId(array_replace((array) DB::table('production_requests')->find($photo), [
+            'id' => null, 'create_key' => (string) Str::uuid(),
+        ]));
+        DB::table('production_photo_moodboards')->insert(array_replace((array) DB::table('production_photo_moodboards')->where('production_request_id', $photo)->latest('version')->first(), [
+            'id' => null, 'production_request_id' => $another,
+        ]));
+        $otherSlot = array_replace($slot, ['tasks' => [$another], 'starts_at' => '09:30', 'ends_at' => '10:30', 'location' => 'Studio C']);
+        $this->requestFrom('manager', 'POST', $calendar, $otherSlot)->assertConflict()->assertJsonPath('message', 'A scheduled session already uses this PIC, location, or talent.');
+        $this->requestFrom('owner', 'GET', "$calendar/$agenda")->assertOk()->assertJsonPath('location', 'Studio A');
+        $this->requestFrom('crew', 'GET', "$calendar/$agenda")->assertOk()->assertJsonPath('tasks', [$video, $photo]);
+        $update = ['date' => '2026-12-16', 'starts_at' => '09:00', 'ends_at' => '10:00', 'location' => 'Studio B', 'revision' => 1, 'reason' => 'Synthetic move'];
+        $this->requestFrom('manager', 'PATCH', "$calendar/$agenda", $update)->assertOk()->assertJsonPath('revision', 2);
+        $this->requestFrom('manager', 'PATCH', "$calendar/$agenda", $update)->assertConflict();
+        $this->requestFrom('manager', 'POST', "$calendar/$agenda/cancel", ['revision' => 2, 'reason' => 'Synthetic cancellation'])->assertNoContent();
+        $this->requestFrom('manager', 'POST', $calendar, $otherSlot)->assertCreated();
+        $this->requestFrom('crew', 'GET', "$calendar/$agenda")->assertOk()->assertJsonPath('status', 'cancelled')->assertJsonPath('history.0.reason', 'Synthetic move');
+        $this->requestFrom('manager', 'PUT', "$root/$video/assignments/editor", ['version' => 3, 'user_id' => $crew, 'reason' => 'Synthetic edit'])->assertOk();
+        $outputs = "$root/$video/outputs";
+        $data = ['key' => (string) Str::uuid(), 'reference' => 'https://example.test/private/v1', 'working_reference' => 'https://example.test/private/project'];
+        $this->requestFrom('owner', 'POST', $outputs, $data)->assertForbidden();
+        $output = $this->requestFrom('crew', 'POST', $outputs, $data)->assertCreated()->json('id');
+        $this->requestFrom('crew', 'POST', $outputs, $data)->assertOk()->assertJsonPath('id', $output);
+        $this->requestFrom('owner', 'GET', $outputs)->assertOk()->assertJsonCount(0, 'data');
+        $this->requestFrom('owner', 'POST', "$outputs/$output/accept", [])->assertConflict();
+        $this->requestFrom('manager', 'POST', "$outputs/$output/review", ['decision' => 'approved'])->assertNoContent();
+        $this->requestFrom('owner', 'GET', $outputs)->assertOk()->assertJsonPath('data.0.reference', $data['reference'])->assertJsonMissingPath('data.0.working_reference');
+        $publication = ['reference' => 'https://example.test/public/result'];
+        $this->requestFrom('owner', 'POST', "$outputs/$output/publication", $publication)->assertConflict();
+        $this->requestFrom('owner', 'POST', "$outputs/$output/revise", ['feedback' => 'Synthetic cut'])->assertNoContent();
+        $this->requestFrom('owner', 'POST', "$outputs/$output/accept", [])->assertConflict();
+        $final = $this->requestFrom('crew', 'POST', $outputs, ['key' => (string) Str::uuid(), 'reference' => 'https://example.test/private/v2'])->assertCreated()->assertJsonPath('version', 2)->json('id');
+        $this->requestFrom('manager', 'POST', "$outputs/$output/review", ['decision' => 'approved'])->assertConflict();
+        $this->requestFrom('manager', 'POST', "$outputs/$final/review", ['decision' => 'approved'])->assertNoContent();
+        $this->requestFrom('owner', 'POST', "$outputs/$final/accept", [])->assertNoContent();
+        $this->requestFrom('owner', 'POST', "$outputs/$final/accept", [])->assertNoContent();
+        $this->assertDatabaseCount('production_publication_records', 0);
+        $this->requestFrom('owner', 'POST', "$outputs/$final/publication", $publication)->assertNoContent();
+        $this->assertDatabaseHas('production_publication_records', ['output_id' => $final, 'reference' => $publication['reference']]);
+        $this->assertDatabaseHas('production_requests', ['id' => $video, 'status' => 'completed']);
+        $photoOutput = $this->requestFrom('crew', 'POST', "$root/$photo/outputs", ['key' => (string) Str::uuid(), 'reference' => 'https://example.test/private/photos'])->assertCreated()->json('id');
+        $this->requestFrom('manager', 'POST', "$root/$photo/outputs/$photoOutput/review", ['decision' => 'approved'])->assertNoContent();
+        $this->requestFrom('owner', 'POST', "$root/$photo/outputs/$photoOutput/accept", [])->assertNoContent();
+        $this->assertDatabaseHas('production_requests', ['id' => $photo, 'status' => 'completed']);
+        config(['app.development_creative_assessment_rubrics.2026-12' => ['version' => 'synthetic-v1', 'maximum' => ['collaborative' => 10, 'performance' => 10, 'hrd' => 10]]]);
+        $assessment = "/api/portal/creative-space/assessments/$crew/2026-12";
+        $this->requestFrom('manager', 'PUT', $assessment, ['revision' => 0, 'scores' => ['collaborative' => 6, 'performance' => 7]])->assertOk();
+        $this->requestFrom('admin', 'PUT', $assessment, ['revision' => 1, 'scores' => ['hrd' => 9], 'attendance' => ['reference' => 'Synthetic', 'present_days' => 1]])->assertOk();
+        $publish = ['revision' => 2, 'production_task_ids' => [$video, $photo], 'production_evidence_reason' => 'Synthetic work review'];
+        $this->requestFrom('manager', 'POST', "$assessment/publish", ['production_task_ids' => [$video + 1000]] + $publish)->assertUnprocessable();
+        $this->requestFrom('manager', 'POST', "$assessment/publish", $publish)->assertOk()->assertJsonPath('total', 22);
+        $report = "/api/portal/creative-space/reports/$crew/2026-12";
+        $this->requestFrom('manager', 'GET', $report)->assertOk()->assertJsonPath('evidence.production.0.task_id', $video)
+            ->assertJsonPath('evidence.production.0.stages', ['editor', 'shooting'])->assertJsonPath('evidence.production.0.output_version', 2)
+            ->assertJsonPath('evidence.production.1.task_id', $photo)->assertJsonPath('evidence.production.1.moodboard_version', 2)
+            ->assertJsonMissingPath('evidence.production.0.reference');
+        $this->requestFrom('manager', 'POST', "$assessment/publish", $publish)->assertOk();
+        $this->requestFrom('manager', 'POST', "$assessment/publish", ['production_task_ids' => [$photo]] + $publish)->assertConflict();
+        $this->requestFrom('crew', 'GET', $report)->assertOk()->assertJsonMissingPath('evidence.production');
+        DB::table('production_publication_records')->where('output_id', $final)->update(['recorded_at' => '2026-12-08 10:00:00']);
+        $this->requestFrom('manager', 'GET', $report)->assertOk()->assertJsonPath('evidence.production.0.publication_recorded_at', '2026-12-07 01:00:00');
+        $this->assertStringContainsString('Production video task', $this->requestFrom('manager', 'GET', "$report/pdf")->assertOk()->getContent());
+        $this->requestFrom('admin', 'POST', "/api/portal/accounts/$crew/resign")->assertNoContent();
+        $handoff = DB::table('notifications')->where('type', 'production_assignment_review_required')->sole();
+        $this->assertSame((string) $another, $handoff->target);
+        $this->assertDatabaseHas('notification_recipients', ['notification_id' => $handoff->id, 'user_id' => $manager]);
+        $this->requestFrom('manager', 'POST', "/api/portal/notifications/$handoff->id/open")->assertOk()->assertJsonPath('destination', "$root/$another");
+        $this->requestFrom('crew', 'GET', "$root/$another/moodboards")->assertUnauthorized();
+        $this->assertDatabaseHas('production_requests', ['id' => $another, 'moodboard_assignee_id' => $crew]);
         $this->assertDatabaseCount('fixture_video_tasks', 0);
         $this->assertDatabaseCount('fixture_photo_tasks', 0);
+    }
+
+    public function test_video_manager_assigns_scriptwriter_only_after_both_current_brief_approvals(): void
+    {
+        $this->setUpPortal();
+        $manager = $this->submitCreative('manager', 'employee-one');
+        $writer = $this->submitCreative('writer', 'employee-two');
+        $this->login('owner', 'employee-three');
+        $this->requestFrom('owner', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $this->approve('admin', $writer, 'creative_video_analyst')->assertOk();
+        $root = '/api/portal/odcs/production/requests';
+        $video = $this->requestFrom('owner', 'POST', $root, [
+            'kind' => 'video', 'key' => (string) Str::uuid(), 'details' => [
+                'title' => 'Synthetic video', 'purpose' => 'Training', 'duration_seconds' => 30,
+                'concept' => 'Demonstration', 'distribution_channel' => 'Internal',
+            ],
+        ])->assertCreated()->json('id');
+        $this->requestFrom('owner', 'POST', "$root/$video/submit", ['version' => 1])->assertOk();
+        $assignment = ['version' => 1, 'user_id' => $writer, 'reason' => 'Initial assignment'];
+        $this->requestFrom('manager', 'PUT', "$root/$video/assignments/scriptwriter", $assignment)->assertConflict();
+        $this->requestFrom('owner', 'POST', "$root/$video/brief-acc", ['version' => 1])->assertOk();
+        $this->requestFrom('manager', 'POST', "$root/$video/brief-acc", ['version' => 1])->assertOk();
+        $this->requestFrom('admin', 'PUT', "$root/$video/assignments/scriptwriter", $assignment)->assertForbidden();
+        $this->requestFrom('manager', 'PUT', "$root/$video/assignments/scriptwriter", $assignment + [])->assertOk();
+        $this->requestFrom('manager', 'PUT', "$root/$video/assignments/editor", $assignment)->assertUnprocessable();
+        $this->requestFrom('admin', 'POST', "/api/portal/accounts/$writer/transfer", ['department_code' => 'creative', 'role' => 'creative_video', 'reason' => 'Synthetic role change'])->assertNoContent();
+        $this->requestFrom('manager', 'PUT', "$root/$video/assignments/editor", $assignment)->assertOk();
+        $this->requestFrom('manager', 'PUT', "$root/$video/assignments/shooting", $assignment)->assertOk();
+        $this->requestFrom('manager', 'PUT', "$root/$video/assignments/shooting", $assignment)->assertOk();
+        $this->assertSame(1, DB::table('video_assignment_events')->where('production_request_id', $video)->where('stage', 'shooting')->count());
+        $this->requestFrom('manager', 'GET', "$root/$video/preproduction")->assertOk()->assertJsonPath('assignments.editor', $writer);
+        $this->requestFrom('owner', 'GET', "$root/$video/preproduction")->assertOk()->assertJsonPath('approved_brief_version', 1);
+        $this->requestFrom('manager', 'PUT', "$root/$video/assignments/scriptwriter", ['version' => 2, 'user_id' => $writer, 'reason' => 'Wrong version'])->assertConflict();
+    }
+
+    public function test_video_preproduction_material_is_written_only_by_assigned_scriptwriter_for_approved_version(): void
+    {
+        $this->setUpPortal();
+        $manager = $this->submitCreative('manager', 'employee-one');
+        $writer = $this->submitCreative('writer', 'employee-two');
+        $this->login('owner', 'employee-three');
+        $this->requestFrom('owner', 'POST', '/api/portal/onboarding', $this->profile('demo-business'))->assertOk();
+        $this->login('admin', 'sample-admin');
+        $this->approve('admin', $manager, 'manager')->assertOk();
+        $this->approve('admin', $writer, 'creative_video_analyst')->assertOk();
+        $root = '/api/portal/odcs/production/requests';
+        $video = $this->requestFrom('owner', 'POST', $root, ['kind' => 'video', 'key' => (string) Str::uuid(), 'details' => [
+            'title' => 'Synthetic video', 'purpose' => 'Training', 'duration_seconds' => 30, 'concept' => 'Demo', 'distribution_channel' => 'Internal',
+        ]])->assertCreated()->json('id');
+        foreach (['submit', 'brief-acc'] as $action) {
+            $this->requestFrom('owner', 'POST', "$root/$video/$action", ['version' => 1])->assertOk();
+        }
+        $this->requestFrom('manager', 'POST', "$root/$video/brief-acc", ['version' => 1])->assertOk();
+        $this->requestFrom('manager', 'PUT', "$root/$video/assignments/scriptwriter", ['version' => 1, 'user_id' => $writer, 'reason' => 'Initial'])->assertOk();
+        $material = ['version' => 1, 'storyline' => 'Story', 'dialogue' => 'Hello', 'tone' => 'Clear', 'message' => 'Message', 'target_script' => '2026-12-08', 'target_editing' => '2026-12-09', 'target_final' => '2026-12-10'];
+        $this->requestFrom('owner', 'PUT', "$root/$video/preproduction", $material)->assertForbidden();
+        $this->requestFrom('writer', 'PUT', "$root/$video/preproduction", array_replace($material, ['version' => 2]))->assertConflict();
+        $this->requestFrom('writer', 'PUT', "$root/$video/preproduction", $material)->assertOk();
+        $this->requestFrom('writer', 'GET', "$root/$video/preproduction")->assertOk()->assertJsonPath('material.storyline', 'Story');
+        $priority = ['version' => 1, 'priority' => 2, 'reason' => 'Synthetic workload adjustment'];
+        $this->requestFrom('writer', 'PUT', "$root/$video/preproduction/priority", $priority)->assertForbidden();
+        $this->requestFrom('manager', 'PUT', "$root/$video/preproduction/priority", array_replace($priority, ['version' => 2]))->assertConflict();
+        $this->requestFrom('manager', 'PUT', "$root/$video/preproduction/priority", $priority)->assertOk()->assertJsonPath('priority', 2);
+        $this->requestFrom('writer', 'GET', "$root/$video/preproduction")->assertOk()->assertJsonPath('priority', 2);
     }
 
     public function test_retail_branch_identity_and_corrections_preserve_catalog_history(): void

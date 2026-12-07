@@ -131,9 +131,9 @@ final class PortalAccountAccess
         ]);
     }
 
-    public function auditAdministration(int $user, int $actor, string $action, array $changes, ?string $reason = null): void
+    public function auditAdministration(int $user, int $actor, string $action, array $changes, ?string $reason = null): int
     {
-        DB::table('account_admin_events')->insert([
+        return DB::table('account_admin_events')->insertGetId([
             'user_id' => $user, 'actor_id' => $actor, 'action' => $action, 'changes' => json_encode($changes, JSON_THROW_ON_ERROR),
             'reason' => $reason, 'created_at' => now(),
         ]);

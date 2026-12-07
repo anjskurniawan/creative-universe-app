@@ -2,11 +2,14 @@
 
 namespace App\Services;
 
-final class FixtureReportPdf
+final class CreativeReportPdf
 {
     public static function render(array $report): string
     {
         $lines = ['Creative assessment '.$report['period'], 'Rubric: '.$report['rubric']['version']];
+        if (isset($report['version'])) {
+            $lines[] = 'Report version: '.$report['version'];
+        }
         foreach ($report['scores'] as $part => $score) {
             $lines[] = "$part: $score";
         }
@@ -21,7 +24,15 @@ final class FixtureReportPdf
         if ($design !== null) {
             $lines[] = 'SLA due: '.($design['sla_due_at'] ?? 'unavailable');
             $lines[] = 'First delivery: '.$design['first_delivered_at'];
-            $lines[] = 'Evidence reason: '.$design['reason'];
+            if (isset($design['reason'])) {
+                $lines[] = 'Evidence reason: '.$design['reason'];
+            }
+        }
+
+        foreach ($report['evidence']['production'] ?? [] as $item) {
+            $lines[] = "Production {$item['kind']} task {$item['task_id']}, output v{$item['output_version']}";
+            $lines[] = 'Contribution: '.implode(', ', $item['stages']);
+            $lines[] = 'Accepted: '.$item['accepted_at'];
         }
 
         // Local text-only PDF using a standard PDF font and no remote assets.

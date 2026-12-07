@@ -60,7 +60,7 @@ final class PortalNotificationController
         return $this->sessions->transaction($request, function (array $current) use ($notification): JsonResponse {
             $own = $this->inbox($current)->where('notification_id', $notification);
             $item = (clone $own)->join('notifications', 'notifications.id', '=', 'notification_recipients.notification_id')
-                ->first(['notifications.type', 'notifications.target']);
+                ->first(['notifications.type', 'notifications.target', 'notifications.event_key']);
             abort_if($item === null, 404);
             $own->whereNull('read_at')->update(['read_at' => now()]);
             $destination = $this->destination($current, $item);
@@ -75,7 +75,7 @@ final class PortalNotificationController
     {
         $item = $this->inbox($current)->where('notification_id', $notification)
             ->join('notifications', 'notifications.id', '=', 'notification_recipients.notification_id')
-            ->first(['notifications.type', 'notifications.target']);
+            ->first(['notifications.type', 'notifications.target', 'notifications.event_key']);
 
         return $item === null ? null : $this->destination($current, $item);
     }
@@ -90,8 +90,13 @@ final class PortalNotificationController
             PortalNotificationStore::LOGIN_TICKET_ASSIGNED => $this->loginTickets->canReview($current)
                 && $this->loginTickets->query($current)->where('reference', $item->target)->exists()
                 ? route('portal.support.login-detail', ['reference' => $item->target], false) : null,
-            PortalNotificationStore::DIRECT_MESSAGE, PortalNotificationStore::DESIGN_MESSAGE => $this->messages->member($current, (int) $item->target) !== null
-                ? route('portal.messages.history', ['conversation' => $item->target], false) : null,
+            PortalNotificationStore::DIRECT_MESSAGE, PortalNotificationStore::DESIGN_MESSAGE => $this->messageDestination($current, $item),
+            PortalNotificationStore::DESIGN_ASSIGNMENT_REVIEW_REQUIRED => $current['role'] === 'manager' && $this->design
+                ->supervised($current)->where('requests.id', $item->target)->whereNotIn('requests.status', ['completed', 'cancelled'])->exists()
+                ? '/api/portal/dashboard/leadership/design' : null,
+            PortalNotificationStore::PRODUCTION_ASSIGNMENT_REVIEW_REQUIRED => $current['role'] === 'manager' && DB::table('production_requests')
+                ->where('id', $item->target)->whereNotNull('submitted_at')->whereNotIn('status', ['completed', 'cancelled'])->exists()
+                ? '/api/portal/odcs/production/requests/'.$item->target : null,
             PortalNotificationStore::DESIGN_BRIEF_READY, PortalNotificationStore::DESIGN_BRIEF_RETURNED, PortalNotificationStore::DESIGN_BRIEF_ACCEPTED,
             PortalNotificationStore::DESIGN_OUTPUT_READY, PortalNotificationStore::DESIGN_OUTPUT_DECIDED,
             PortalNotificationStore::DESIGN_CANCELLED, PortalNotificationStore::DESIGN_CANCELLATION_REJECTED => $this->design
@@ -105,6 +110,21 @@ final class PortalNotificationController
                 ? '/api/portal/support/tickets/'.$item->target : null,
             default => null,
         };
+    }
+
+    private function messageDestination(array $current, object $item): ?string
+    {
+        $conversation = (int) $item->target;
+        if (! $this->messages->canRead($current, $conversation)) {
+            return null;
+        }
+        $history = route('portal.messages.history', ['conversation' => $conversation], false);
+        if (preg_match('/^(?:direct|support|design)-message:([1-9][0-9]*)$/D', $item->event_key, $match)
+            && DB::table('messages')->where(['id' => $match[1], 'conversation_id' => $conversation])->exists()) {
+            return route('portal.messages.show', ['conversation' => $conversation, 'message' => $match[1]], false);
+        }
+
+        return $history;
     }
 
     public function authorizeChannel(Request $request): JsonResponse

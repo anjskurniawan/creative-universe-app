@@ -18,23 +18,32 @@ use App\Http\Controllers\FixtureOperationsController;
 use App\Http\Controllers\FixturePhotoController;
 use App\Http\Controllers\FixtureSupportController;
 use App\Http\Controllers\FixtureVideoController;
+use App\Http\Controllers\PortalCreativeAssessmentController;
+use App\Http\Controllers\PortalCreativeReportController;
 use App\Http\Controllers\PortalCreativeSpaceController;
 use App\Http\Controllers\PortalDesignCancellationController;
 use App\Http\Controllers\PortalDesignDraftController;
+use App\Http\Controllers\PortalDesignHandoffController;
 use App\Http\Controllers\PortalDesignPauseController;
 use App\Http\Controllers\PortalDesignReplacementController;
 use App\Http\Controllers\PortalDesignRequestController;
+use App\Http\Controllers\PortalDesignSpecialController;
 use App\Http\Controllers\PortalDesignWorkController;
 use App\Http\Controllers\PortalFormDraftController;
+use App\Http\Controllers\PortalFormResponseController;
 use App\Http\Controllers\PortalLoginSupportController;
 use App\Http\Controllers\PortalMessageController;
 use App\Http\Controllers\PortalNotificationController;
 use App\Http\Controllers\PortalOperationsController;
+use App\Http\Controllers\PortalPhotoMoodboardController;
+use App\Http\Controllers\PortalProductionAgendaController;
 use App\Http\Controllers\PortalProductionIntakeController;
+use App\Http\Controllers\PortalProductionOutputController;
 use App\Http\Controllers\PortalRetailKvController;
 use App\Http\Controllers\PortalRetailOpeningController;
 use App\Http\Controllers\PortalRetailStoreController;
 use App\Http\Controllers\PortalSupportController;
+use App\Http\Controllers\PortalVideoPreproductionController;
 use App\Http\Middleware\RequireDevelopmentAdmin;
 use App\Http\Middleware\RequireLocalPortalFixture;
 use Illuminate\Support\Facades\Route;
@@ -182,6 +191,8 @@ Route::prefix('api/portal/messages')->name('portal.messages.')
         Route::get('conversations/{conversation}/messages', 'messages')->whereNumber('conversation')->name('history');
         Route::post('conversations/{conversation}/messages', 'send')->whereNumber('conversation');
         Route::get('conversations/{conversation}/media', 'media')->whereNumber('conversation');
+        Route::get('conversations/{conversation}/messages/{message}', 'showMessage')->whereNumber(['conversation', 'message'])->name('show');
+        Route::get('conversations/{conversation}/messages/{message}/reference', 'openReference')->whereNumber(['conversation', 'message']);
         Route::get('conversations/{conversation}/messages/{message}/attachment', 'attachment')->whereNumber(['conversation', 'message']);
         Route::post('conversations/{conversation}/read', 'checkpoint')->whereNumber('conversation');
         Route::patch('conversations/{conversation}/preferences', 'preferences')->whereNumber('conversation');
@@ -207,6 +218,8 @@ Route::prefix('api/portal/odcs/design')->middleware(RequireDevelopmentAdmin::cla
         Route::post('requests/{design}/return', 'returnBrief')->whereNumber('design');
         Route::post('requests/{design}/resubmit', 'resubmit')->whereNumber('design');
         Route::patch('requests/{design}/target', 'updateTarget')->whereNumber('design');
+        Route::post('requests/{design}/target-changes', 'requestTargetChange')->whereNumber('design');
+        Route::post('requests/{design}/target-changes/{change}/decision', 'decideTargetChange')->whereNumber(['design', 'change']);
         Route::post('requests/{design}/acc', 'accept')->whereNumber('design');
     });
 
@@ -214,12 +227,38 @@ Route::prefix('api/portal/odcs/design/requests/{design}')->where(['design' => '[
     ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
     ->controller(PortalDesignWorkController::class)->group(function () {
         Route::post('start', 'start');
+        Route::post('reassign', 'reassign');
+        Route::post('urgent', 'requestUrgent');
+        Route::post('urgent/decision', 'decideUrgent');
         Route::get('outputs', 'outputs');
+        Route::get('outputs/{version}/file', 'outputFile')->whereNumber('version');
         Route::post('outputs', 'submitOutput');
         Route::post('review-spv', 'review');
         Route::post('review-orderer', 'reviewOrderer');
         Route::post('estimate-minor', 'estimateMinor');
         Route::get('timing', 'timing');
+    });
+
+Route::prefix('api/portal/odcs/design/special')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->where(['project' => '[0-9]+', 'milestone' => '[0-9]+', 'account' => '[0-9]+', 'category' => '[a-z0-9-]+'])
+    ->controller(PortalDesignSpecialController::class)->group(function () {
+        Route::post('/', 'store');
+        Route::match(['put', 'delete'], 'external-categories/{category}/{account}', 'grant');
+        Route::get('{project}', 'show');
+        Route::post('{project}/client-acc', 'clientAcc');
+        Route::post('{project}/ceo-decision', 'ceoDecision');
+        Route::post('{project}/close', 'close');
+        Route::post('{project}/milestones', 'milestone');
+        Route::put('{project}/milestones/{milestone}', 'milestone');
+        Route::post('{project}/milestones/{milestone}/{action}', 'milestoneAction')->whereIn('action', ['estimate', 'confirm', 'finish']);
+    });
+
+Route::prefix('api/portal/odcs/design/requests/{design}')->where(['design' => '[0-9]+'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalDesignHandoffController::class)->group(function () {
+        Route::post('handoff', 'choose');
+        Route::post('handoff/confirm', 'confirm');
+        Route::post('rating', 'rate');
     });
 
 Route::prefix('api/portal/odcs/design')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
@@ -245,12 +284,29 @@ Route::prefix('api/portal/odcs/design')->middleware(RequireDevelopmentAdmin::cla
         Route::post('requests/{design}/cancellations/{cancellation}/decision', 'decide')->whereNumber(['design', 'cancellation']);
     });
 
+Route::prefix('api/portal/creative-space/reports/{member}/{period}')->where(['member' => '[0-9]+', 'period' => '[1-9][0-9]{3}-(0[1-9]|1[0-2])'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalCreativeReportController::class)->group(function () {
+        Route::get('/', 'detail');
+        Route::get('summary', 'summary');
+        Route::get('pdf', 'pdf');
+    });
+
+Route::prefix('api/portal/creative-space/assessments/{member}/{period}')->where(['member' => '[0-9]+', 'period' => '[1-9][0-9]{3}-(0[1-9]|1[0-2])'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalCreativeAssessmentController::class)->group(function () {
+        Route::put('/', 'save');
+        Route::post('publish', 'publish');
+        Route::post('correct', 'correct');
+    });
+
 Route::prefix('api/portal/creative-space')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
     ->controller(PortalCreativeSpaceController::class)->group(function () {
         Route::get('directory', 'index');
         Route::get('showcase/{member}', 'showcase')->whereNumber('member');
         Route::get('showcase/{member}/photo', 'photo')->whereNumber('member');
         Route::patch('showcase/{member}/name', 'rename')->whereNumber('member');
+        Route::put('showcase/{member}/work-profile', 'updateWorkProfile')->whereNumber('member');
         Route::get('membership-history/{member}', 'history')->whereNumber('member');
     });
 
@@ -261,6 +317,63 @@ Route::prefix('api/portal/forms/drafts')->middleware(RequireDevelopmentAdmin::cl
         Route::get('{form}', 'show')->whereNumber('form');
         Route::put('{form}', 'update')->whereNumber('form');
         Route::post('{form}/preview', 'preview')->whereNumber('form');
+        Route::post('{form}/publish', 'publish')->whereNumber('form');
+        Route::post('{form}/close', 'close')->whereNumber('form');
+    });
+
+Route::prefix('api/portal/forms/{form}/responses')->where(['form' => '[0-9]+'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalFormResponseController::class)->group(function () {
+        Route::get('/', 'index');
+        Route::get('export', 'export');
+        Route::put('access/{account}', 'setAccess')->whereNumber('account');
+        Route::post('/', 'store');
+        Route::put('{response}', 'update')->whereNumber('response');
+        Route::delete('{response}', 'delete')->whereNumber('response');
+    });
+
+Route::prefix('api/portal/forms/{form}/public')->where(['form' => '[0-9]+'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalFormResponseController::class)->group(function () {
+        Route::get('/', 'publicForm');
+        Route::post('/', 'publicSubmit')->middleware('throttle:15,1,public-form');
+    });
+
+Route::prefix('api/portal/odcs/production/agendas')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalProductionAgendaController::class)->group(function () {
+        Route::post('/', 'store');
+        Route::get('{agenda}', 'show')->whereNumber('agenda');
+        Route::patch('{agenda}', 'update')->whereNumber('agenda');
+        Route::post('{agenda}/cancel', 'cancel')->whereNumber('agenda');
+    });
+
+Route::prefix('api/portal/odcs/production/requests/{production}')->where(['production' => '[0-9]+'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalVideoPreproductionController::class)->group(function () {
+        Route::get('preproduction', 'show');
+        Route::put('preproduction', 'save');
+        Route::put('preproduction/priority', 'priority');
+        Route::put('assignments/{stage}', 'assign');
+    });
+
+Route::prefix('api/portal/odcs/production/requests/{production}/outputs')->where(['production' => '[0-9]+', 'output' => '[0-9]+'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalProductionOutputController::class)->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::post('{output}/review', 'review');
+        Route::post('{output}/revise', 'revise');
+        Route::post('{output}/accept', 'accept');
+        Route::post('{output}/publication', 'publication');
+    });
+
+Route::prefix('api/portal/odcs/production/requests/{production}/moodboards')->where(['production' => '[0-9]+'])
+    ->middleware(RequireDevelopmentAdmin::class.':app.development_portal')
+    ->controller(PortalPhotoMoodboardController::class)->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::put('assignment', 'assign');
+        Route::post('{version}/decision', 'decide')->whereNumber('version');
     });
 
 Route::prefix('api/portal/odcs/production/requests')->middleware(RequireDevelopmentAdmin::class.':app.development_portal')

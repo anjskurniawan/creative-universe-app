@@ -104,14 +104,56 @@ final class PortalMessageController
             ->paginate(30, ['id', 'sender_id', 'body', 'created_at']);
 
         $files = $this->fileMetadata()->whereIn('message_id', $messages->pluck('id'))->get()->keyBy('message_id');
-        $messages->through(function (object $message) use ($files, $conversation): object {
+        $references = DB::table('message_references')->whereIn('message_id', $messages->pluck('id'))->pluck('message_id')->flip();
+        $messages->through(function (object $message) use ($files, $references, $conversation): object {
             $file = $files->get($message->id);
             $message->attachment = $file === null ? null : $this->fileFields($file, $conversation);
+            $message->has_reference = $references->has($message->id);
 
             return $message;
         });
 
         return response()->json($messages);
+    }
+
+    public function showMessage(Request $request, int $conversation, int $message): JsonResponse
+    {
+        abort_unless($this->access->canRead($this->sessions->current($request), $conversation), 404);
+        $row = DB::table('messages')->where(['id' => $message, 'conversation_id' => $conversation])
+            ->first(['id', 'sender_id', 'body', 'created_at']);
+        abort_if($row === null, 404);
+        $file = $this->fileMetadata()->where('message_id', $message)->first();
+        $row->attachment = $file === null ? null : $this->fileFields($file, $conversation);
+        $row->has_reference = DB::table('message_references')->where('message_id', $message)->exists();
+
+        return response()->json($row);
+    }
+
+    public function openReference(Request $request, int $conversation, int $message): JsonResponse
+    {
+        $current = $this->sessions->current($request);
+        abort_unless($this->access->canRead($current, $conversation), 404);
+        $reference = DB::table('message_references')->join('messages', 'messages.id', '=', 'message_references.message_id')
+            ->where(['messages.id' => $message, 'messages.conversation_id' => $conversation])
+            ->first(['target_type', 'target_id']);
+        $destination = $reference === null ? null : $this->referenceDestination($current, $reference->target_type, $reference->target_id);
+        abort_if($destination === null, 404);
+
+        return response()->json(['destination' => $destination]);
+    }
+
+    private function referenceDestination(array $current, string $type, int $id): ?string
+    {
+        $staff = in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true);
+
+        return match ($type) {
+            'support_ticket' => DB::table('support_tickets')->where('id', $id)
+                ->when(! $staff, fn (Builder $query) => $query->where('reporter_user_id', $current['user']->id))->exists()
+                ? '/api/portal/support/tickets/'.$id : null,
+            'creative_application' => $staff && $this->accounts->pendingCreativeApplications()->where('users.id', $id)->exists()
+                ? '/api/portal/creative-approvals/'.$id : null,
+            default => null,
+        };
     }
 
     public function media(Request $request, int $conversation): JsonResponse
@@ -141,12 +183,19 @@ final class PortalMessageController
             $member = $this->access->member($current, $conversation);
             abort_if($member === null, 404);
             $rules = ['client_send_id' => ['required', 'uuid'], 'body' => ['required_without:attachment', 'nullable', 'string', 'max:10000'],
-                'attachment' => ['sometimes', 'required', 'file', 'max:20480', 'mimes:jpg,jpeg,png,webp,pdf,txt,doc,docx,xls,xlsx,mp4,mov,mp3,wav,ogg,webm']];
-            if (array_diff_key($request->all(), $rules) !== []) {
-                throw ValidationException::withMessages(['message' => 'Send only a text message and its client ID.']);
+                'attachment' => ['sometimes', 'required', 'file', 'max:20480', 'mimes:jpg,jpeg,png,webp,pdf,txt,doc,docx,xls,xlsx,mp4,mov,mp3,wav,ogg,webm'],
+                'reference' => ['sometimes', 'required', 'array:type,id', 'prohibits:attachment'],
+                'reference.type' => ['required_with:reference', 'in:support_ticket,creative_application'],
+                'reference.id' => ['required_with:reference', 'integer', 'min:1']];
+            if (array_diff_key($request->all(), array_flip(['client_send_id', 'body', 'attachment', 'reference'])) !== []) {
+                throw ValidationException::withMessages(['message' => 'Send only supported message fields.']);
             }
             $input = $request->validate($rules);
             $input['body'] = $input['body'] ?? '';
+            $reference = isset($input['reference']) ? ['target_type' => $input['reference']['type'], 'target_id' => (int) $input['reference']['id']] : null;
+            if ($reference !== null && $this->referenceDestination($current, $reference['target_type'], $reference['target_id']) === null) {
+                throw ValidationException::withMessages(['reference' => 'The referenced object is unavailable.']);
+            }
             $file = $input['attachment'] ?? null;
             $filename = $file?->getClientOriginalName();
             $bytes = $file === null ? null : file_get_contents($file->getRealPath());
@@ -158,6 +207,8 @@ final class PortalMessageController
                 $stored = DB::table('message_files')->where('message_id', $existing->id)->first();
                 abort_unless($file === null ? $stored === null : $stored !== null && $stored->filename === $filename
                     && hash_equals($stored->content_hash, hash('sha256', $bytes)) && base64_decode($stored->encoded_contents, true) === $bytes, 409);
+                $savedReference = DB::table('message_references')->where('message_id', $existing->id)->first(['target_type', 'target_id']);
+                abort_unless(($savedReference === null ? null : (array) $savedReference) === $reference, 409);
 
                 return response()->json(['id' => $existing->id]);
             }
@@ -165,6 +216,9 @@ final class PortalMessageController
             $id = DB::table('messages')->insertGetId($key + ['body' => $input['body'], 'created_at' => now()]);
             if ($file !== null) {
                 DB::table('message_files')->insert(['message_id' => $id, 'filename' => $filename, 'content_hash' => hash('sha256', $bytes), 'encoded_contents' => base64_encode($bytes)]);
+            }
+            if ($reference !== null) {
+                DB::table('message_references')->insert(['message_id' => $id] + $reference);
             }
             DB::table('conversations')->where('id', $conversation)->update(['last_activity_at' => now()]);
             DB::table('conversation_members')->where('conversation_id', $conversation)->update(['archived_at' => null]);

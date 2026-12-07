@@ -32,6 +32,10 @@ final class PortalNotificationStore
 
     public const DESIGN_CANCELLATION_REJECTED = 'design_cancellation_rejected';
 
+    public const DESIGN_ASSIGNMENT_REVIEW_REQUIRED = 'design_assignment_review_required';
+
+    public const PRODUCTION_ASSIGNMENT_REVIEW_REQUIRED = 'production_assignment_review_required';
+
     public const RETAIL_KV_UPDATED = 'retail_kv_updated';
 
     public const SUPPORT_UPDATED = 'support_updated';
@@ -65,6 +69,32 @@ final class PortalNotificationStore
     public function designEvent(int $design, int $version, string $type, int|array $recipients): void
     {
         $this->publish("design:$design:$version:$type", $type, (string) $design, (array) $recipients);
+    }
+
+    public function designAssignmentReview(int $account, int $transition): void
+    {
+        $managers = $this->access->activeAccounts()->where('user_roles.role', 'manager')
+            ->where('users.id', '<>', $account)->pluck('users.id')->all();
+        $requests = DB::table('design_requests')->where('designer_id', $account)
+            ->whereNotIn('status', ['completed', 'cancelled'])->pluck('id');
+        foreach ($requests as $id) {
+            $this->publish("design:$id:assignment-review:$transition", self::DESIGN_ASSIGNMENT_REVIEW_REQUIRED, (string) $id, $managers);
+        }
+    }
+
+    public function productionAssignmentReview(int $account, int $transition): void
+    {
+        $managers = $this->access->activeAccounts()->where('user_roles.role', 'manager')->where('users.id', '<>', $account)->pluck('users.id')->all();
+        $assignments = DB::table('video_assignment_events')->selectRaw('MAX(id) AS id')
+            ->groupBy('production_request_id', 'brief_version', 'stage');
+        $ids = DB::table('production_requests as tasks')->whereNotNull('tasks.submitted_at')->whereNotIn('tasks.status', ['completed', 'cancelled'])
+            ->where(fn ($query) => $query->where('tasks.moodboard_assignee_id', $account)
+                ->orWhereExists(DB::table('video_assignment_events as events')->selectRaw('1')->whereIn('events.id', $assignments)
+                    ->whereColumn('events.production_request_id', 'tasks.id')->whereColumn('events.brief_version', 'tasks.approved_brief_version')->where('events.user_id', $account)))
+            ->pluck('tasks.id');
+        foreach ($ids as $id) {
+            $this->publish("production:$id:assignment-review:$transition", self::PRODUCTION_ASSIGNMENT_REVIEW_REQUIRED, (string) $id, $managers);
+        }
     }
 
     public function retailEvent(int $task, int $event, array $recipients): void

@@ -2,6 +2,22 @@
 
 ## Status aktif | Milestone 1: Backend Feature Complete
 
+### Audit penerimaan lokal `M1-ACCEPT`
+
+Snapshot kode diuji di checkout terisolasi di atas `35e8777`, dengan Master Guidebook `ff29bb1d8f90cd954bc4d67c79c2c7d585333560`. Bukti SHA publikasi untuk snapshot ini dicatat pada kartu `M1-ACCEPT` setelah verifikasi langsung terhadap `origin/main`. Laravel **13.45.0**, PHP **8.5.7**, SQLite in-memory: **150 tes / 3.826 asersi** lulus, termasuk **4 tes / 291 asersi** pada alur perbaikan. SQLite file disposable: **68 migrasi** lulus. Smoke HTTP loopback: kesehatan `200`, Home dan PDF tanpa sesi `401`, POST login tanpa CSRF `419`, bootstrap CSRF `204`, dan payload login kosong dengan CSRF sah `422`. Pint pada perubahan PHP dan `git diff --check` lulus.
+
+| Goal | Bukti lokal dan batas penerimaan |
+| --- | --- |
+| G01 | Login sandbox, status onboarding, perangkat, pembatasan, perpindahan, resign, dan peninjauan penugasan aktif teruji. Provider resmi dan katalog perusahaan tidak diaktifkan. |
+| G02 | Katalog dan Home, dashboard, Messages, notifikasi dan Helpdesk sudah punya kartu penerimaan tersendiri. |
+| G03 | Antrean, target, Urgent, pengalihan, review, file privat, serah terima dan rating teruji. Big Project memakai alokasi kalender Designer yang sama setelah estimasi dikonfirmasi Leader. Penutupan membutuhkan bukti serah terima, milestone selesai dan referensi ACC CEO bila disyaratkan; yang diuji adalah pencatatan lokal oleh Leader, bukan integrasi kanal CEO. |
+| G04 | Alur Foto/Video lokal mencakup penugasan, moodboard, agenda, review, revisi dan serah terima. Penyimpanan produksi, kuota resmi, dan delegasi sosial belum diaktifkan. |
+| G05 | Direktori dan showcase internal, profil, rubrik development berversi, presensi manual sintetis, penerbitan/koreksi dan rapor PDF berizin teruji. Manajer dapat melampirkan Foto/Video yang selesai pada periode aktif, dengan kontribusi dan ringkasan faktual yang tetap setelah sumber berubah. Bukti tersebut terbatas pada pemeriksa berizin, tidak memuat tautan file, dan tidak menghitung skor otomatis. Formula, sumber absensi, serta cakupan akses resmi OD-12 belum diaktifkan. |
+| G06 | Penerimaan lokal Retail terdahulu dipertahankan. Commit `8132412` ditemukan dan merupakan leluhur `HEAD`; tidak ada pembukaan ulang scope. |
+| G07 | Alur Form login/publik, preview, versi, edit, izin baca terpisah dari ekspor, dan retensi manual teruji. |
+
+**Verdict: regresi snapshot backend development lulus; penerimaan penuh M1 belum lulus.** Izin publikasi berlaku untuk snapshot teruji di `origin/main`, bukan untuk deployment atau pengecualian DoD. Gap fungsional yang masih terbukti: checklist PRO-02/03 paket 18 mensyaratkan agenda dengan beberapa PIC, sedangkan `PortalProductionAgendaController::store` menerima satu `pic` dan mewajibkan semua tugas terkait cocok dengan PIC tersebut. Validasi kebijakan dan provider resmi tetap dicatat terpisah.
+
 Mandat eksekusi: [workflow tujuh goal](BACKEND_REMAINING_WORK.md). Baseline audit implementasi 9c15404, 6 Desember 2026. 118 tes / 2.459 asersi dilaporkan lulus, 41 migrasi. Tidak ada goal yang sudah terbukti memenuhi seluruh DoD. Angka 0/7 bukan ukuran volume pekerjaan yang selesai.
 
 | Goal | Status | Sisa utama / posisi |
@@ -17,6 +33,10 @@ Mandat eksekusi: [workflow tujuh goal](BACKEND_REMAINING_WORK.md). Baseline audi
 **Goal selesai: 1/7.** Pekerjaan aktif beralih ke G02 Main App karena penerimaan penuh G01 memerlukan OD-05 tentang toleransi salah ketik nama dan katalog resmi. G01 belum selesai; sisa pengelolaan akun/onboarding dan kebijakan lokal tetap terbuka. Catatan historis berikut tetap dipertahankan.
 
 ### G01 checkpoint foto profil akun
+
+**G01-03, penerimaan backend lokal:** login sandbox, pemulihan akun lokal, lifecycle, hak dan sesi, nama/divisi development, perangkat serta pencabutan akses lolos **28 tes / 352 asersi** dan **9 tes lifecycle / 237 asersi**. Notifikasi peninjauan penugasan aktif kini mencakup Design dan Foto/Video tanpa reassignment otomatis. Provider resmi dan katalog perusahaan tidak diuji atau diaktifkan.
+
+`G01-01` (checkpoint lokal): polling status onboarding mengembalikan status terkini tanpa cache, termasuk hasil penolakan pada sesi tunggu. Saat Designer kehilangan role penugasan karena transfer atau resign, pekerjaan Design tetap tercatat dan Manajer aktif mendapat notifikasi untuk meninjaunya. Tidak ada pengalihan otomatis atau perluasan akses. Tes terarah **7 tes / 263 asersi** dan suite gabungan SQLite **137 tes / 3.257 asersi** lulus; Pint lulus. Penerapan lintas modul dan integrasi remote belum diklaim.
 
 Baseline `d27daeb`. Akun Portal yang onboarding-nya selesai dapat membaca, mengganti dan menghapus foto profil sendiri melalui API development. Foto tersimpan privat pada database dengan hash integritas; penggantian yang gagal mempertahankan foto sebelumnya, dan penghapusan berulang aman. Perubahan dicatat pada audit akun. Fixture tetap terpisah. Referensi: FND-03 dan Guidebook *Pengelolaan Akun*, bagian foto profil.
 
@@ -59,6 +79,8 @@ Koreksi nama Creative kini menerima Admin sesuai kewenangan sistem pada Guideboo
 Pilihan divisi pada Pengaturan Akun kini dibaca melalui API sesi sendiri, khusus User Doran non-Creative, dengan hanya divisi aktif selain Creative. Setelah role berubah menjadi Creative, endpoint langsung menolak sesi yang sama. Sumber kode resmi dan otoritas pemeliharaan katalog tetap OD-05. Referensi FND-03 dan Pengelolaan Akun bagian Divisi. Pint dan tes perpindahan divisi lulus **1 tes / 46 asersi** pada PHP 8.5.13. G01 tetap **IN PROGRESS**.
 
 ### G02 checkpoint tiket bantuan biasa
+
+`G02-03` (checkpoint lokal): pesan teks mendukung satu referensi tiket bantuan atau permohonan Creative tanpa membocorkan tujuan di histori. Saat dibuka, API memeriksa kembali akses percakapan dan objek. Notifikasi pesan membuka pesan pemicu, termasuk setelah login ulang; jika pesan tidak tersedia, tujuan kembali ke histori yang masih berizin. Referensi MAIN-02/03, *Percakapan Langsung dan Grup Task* serta *Pusat Notifikasi*. Pint lulus untuk lima berkas backend yang disentuh; regresi penuh PHP 8.5.7 dengan SQLite in-memory lulus **136 tes / 3.232 asersi**. Belum dipublikasikan dan belum menutup goal G02.
 
 Intake dan daftar tiket milik pelapor tersedia melalui sesi Portal yang onboarding-nya selesai, memakai tabel operasional terpisah dari fixture dan tiket login. Retry UUID dengan isi sama memakai tiket yang sama; perubahan payload menghasilkan konflik. Referensi MAIN-02/03, Help and Support. Pint dan tes intake/isolasi lulus **1 tes / 15 asersi** pada PHP 8.5.13. Berikutnya detail berizin, antrean petugas, pengambilan atomik dengan chat, status, pengalihan/reopen, lampiran dan notifikasi. G02 tetap **IN PROGRESS**.
 
@@ -368,6 +390,8 @@ Handoff tujuan internal Home melalui `target_type`/`target_id` mendukung tiket b
 
 ## Lanjutan · FRM-01 · Draft privat dan preview Form
 
+**G07-02 / G07-04, verifikasi lokal:** alur author mencakup draft privat, preview tanpa menyimpan respons, publish snapshot, dan close. Alur responden mencakup login, satu respons per akun, edit opt-in pada versi asal, dan respons publik dengan retensi manual Admin. Pemilik dapat memberi akses baca per Form yang terpisah dari izin ekspor CSV; ekspor diaudit. PHP 8.5.7 dan SQLite in-memory: **6 tes Form / 193 asersi**, **142 tes regresi / 3.436 asersi**; Pint lulus pada berkas terkait. Fitur opsional di luar cakupan lokal tidak dinyatakan aktif. Bukti ini berasal dari working tree lokal, bukan commit publikasi.
+
 - **OPERATIONAL VERIFIED** di Portal development untuk draft privat milik Admin, Manajer atau SPV yang membuatnya. Pengajuan ulang dengan UUID dan definisi yang sama membaca draft tersimpan. Penyimpanan ulang memakai nomor revisi agar editor tidak menimpa perubahan dari tab lain. Mode login menjadi nilai awal dan opsi edit respons dimulai nonaktif. Mode publik dapat dipilih dalam definisi draft.
 - Definisi mendukung teks pendek, paragraf, pilihan tunggal, pilihan ganda, dropdown dan tanggal. Kunci bagian, pertanyaan dan pilihan tetap terpisah dari label. Preview memeriksa tipe, tanggal dan jawaban wajib pada jalur yang terlihat. Cabang menggunakan pilihan pada bagian saat ini menuju bagian setelahnya. Referensi yang dihapus, siklus dan kiriman jawaban tersembunyi ditolak. Preview tidak menyimpan respons.
 - Referensi PRD FRM-01/02, *Pembuatan dan Penerbitan Form*, *Pengalaman Pengisian Form*, dan *Tabel Form*. Penerbitan, tautan publik, respons, izin kolaborasi, edit dan ekspor operasional tetap terbuka pada OD-14. Penyimpanan fixture tetap terisolasi.
@@ -381,6 +405,16 @@ Handoff tujuan internal Home melalui `target_type`/`target_id` mendukung tiket b
 - Referensi PRD PRO-01/03, *Pengajuan Video dan Foto*, *Workflow Produksi Video dan Foto*, dan *Tabel ODCS*. Penugasan per tahap, agenda bersama, script, moodboard, revisi hasil, penyerahan, delegasi akun sosial, serta kuota dan distribusi file nyata masih terbuka pada PRO-01–03 dan OD-08/11.
 - PASS Pint delapan berkas, tes terarah **7 tes / 202 asersi**, regresi **116 tes / 2.339 asersi**, serta migrasi SQLite development dan MySQL 8.4.13 disposable. Bukti mencakup draft belum lengkap, akses sebelum/sesudah submit, ACC versi lama, dua pihak berbeda, retry, dan pemisahan jalur Foto serta fixture. Commit draft Form `aa6f969` sudah terverifikasi di `main`.
 - Berikutnya RTL-03. Kerjakan katalog cabang dan riwayat koreksi dari aturan identitas yang tersedia. Integrasi master dan penyelesaian kandidat ambigu tetap pada OD-13.
+
+## Checkpoint lokal G03-01 dan G04-02
+
+**G03-01 sampai G03-04, verifikasi lokal:** pengubahan target setelah ACC, keputusan Urgent satu kuadran tanpa interupsi otomatis, dan perpindahan Designer dengan audit kapasitas dan SLA; file privat per versi, softfile atau cetak dengan referensi GA manual, serta satu rating pada pasangan task asal/pengganti; kategori eksternal berizin dan Big Project dengan milestone serta histori. OD-10 dan integrasi resmi GA tetap di luar hasil lokal. **10 tes operasional / 609 asersi**, **7 tes fixture / 156 asersi** terpisah, **147 tes regresi / 3.683 asersi**. Tidak ada sinkronisasi remote.
+
+**Penerimaan lokal G04-01 s.d. G04-03:** PIC Video per tahap, naskah/target dan prioritas; moodboard Foto berversi; satu agenda Foto dan Video dengan benturan, perubahan serta pembatalan; review Manajer, revisi, serah terima final oleh Pengorder, dan catatan publikasi terpisah. Akses referensi privat dibatasi di API; transfer file ke penyimpanan produksi, kuota dan delegasi akun sosial tetap tidak diaktifkan. Suite gabungan SQLite **144 tes / 3.559 asersi**; Pint berkas yang diubah lulus. Tidak ada sinkronisasi remote.
+
+- G03-01: Pengorder dapat mengajukan perubahan target setelah ACC. Untuk task antre, Manajer atau SPV dapat memutuskan tanpa mengubah SLA atau alokasi yang sudah kompatibel. Tanggal lama, tanggal baru, dan keputusan tersimpan; perubahan yang membutuhkan alokasi lain ditolak. Urgent dan pengalihan Designer masih terbuka.
+- G04-02: Manajer dapat menugaskan PIC moodboard Foto. PIC dapat mengirim versi dan Pengorder dapat menyimpan feedback atau memberi ACC versi terbaru. Histori keputusan dan retry teruji. Agenda bersama, deteksi benturan, revisi serta pembatalan agenda masih terbuka.
+- Pint lulus; suite gabungan SQLite lokal lulus **137 tes / 3.300 asersi**. Perubahan belum dipublikasikan.
 
 ## Lanjutan · RTL-01/03 · Katalog cabang dan vendor Retail
 

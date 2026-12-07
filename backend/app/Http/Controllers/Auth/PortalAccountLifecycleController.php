@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Services\Design\PortalDesignRequestAccess;
+use App\Services\Notifications\PortalNotificationStore;
 use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
 use App\Services\PortalDeviceSessions;
@@ -16,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 
 final class PortalAccountLifecycleController
 {
-    public function __construct(private PortalSession $sessions, private PortalAccountAccess $access, private PortalDeviceSessions $devices) {}
+    public function __construct(private PortalSession $sessions, private PortalAccountAccess $access, private PortalDeviceSessions $devices, private PortalNotificationStore $notifications) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -166,9 +168,15 @@ final class PortalAccountLifecycleController
             DB::table('user_roles')->where('user_id', $account)->update(['access_enabled' => false]);
             DB::table('onboarding_states')->where('user_id', $account)->increment('session_generation');
             $this->devices->revokeAllCredentials($account);
-            $this->access->auditAdministration($account, $actor, 'resigned', [
+            $transition = $this->access->auditAdministration($account, $actor, 'resigned', [
                 'previous_role' => $target->role, 'previous_department_id' => $target->department_id,
             ]);
+            if (in_array($target->role, PortalDesignRequestAccess::DESIGNER_ROLES, true)) {
+                $this->notifications->designAssignmentReview($account, $transition);
+            }
+            if (in_array($target->role, ['creative_video', 'creative_video_analyst', 'content_creator'], true)) {
+                $this->notifications->productionAssignmentReview($account, $transition);
+            }
         });
 
         return response()->noContent();
@@ -352,11 +360,17 @@ final class PortalAccountLifecycleController
         DB::table('users')->where('id', $account)->update(['department_id' => $toDepartment, 'updated_at' => now()]);
         DB::table('user_roles')->where('user_id', $account)->update(['role' => $toRole]);
         $ended = $toRole !== 'member' ? $this->access->activeHrdGrant($account)->update(['ended_at' => now()]) : 0;
-        $this->access->auditAdministration($account, $actor, 'department_transferred', [
+        $transition = $this->access->auditAdministration($account, $actor, 'department_transferred', [
             'previous_department_id' => $fromDepartment, 'department_id' => $toDepartment,
             'previous_role' => $fromRole, 'role' => $toRole,
             'expired_assessment_hrd_grants' => $ended,
         ], $reason);
+        if (in_array($fromRole, PortalDesignRequestAccess::DESIGNER_ROLES, true) && ! in_array($toRole, PortalDesignRequestAccess::DESIGNER_ROLES, true)) {
+            $this->notifications->designAssignmentReview($account, $transition);
+        }
+        if ($fromRole !== $toRole && in_array($fromRole, ['creative_video', 'creative_video_analyst', 'content_creator'], true)) {
+            $this->notifications->productionAssignmentReview($account, $transition);
+        }
     }
 
     private function endMembership(int $account, string $role): int

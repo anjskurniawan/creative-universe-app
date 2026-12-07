@@ -5,6 +5,9 @@ return [
     'development_password_change' => env('CU_DEVELOPMENT_PASSWORD_CHANGE', false),
     'development_portal' => env('CU_DEVELOPMENT_PORTAL', false),
     'development_design_calendar' => json_decode((string) env('CU_DEVELOPMENT_DESIGN_CALENDAR', ''), true),
+    'development_design_external_categories' => json_decode((string) env('CU_DEVELOPMENT_DESIGN_EXTERNAL_CATEGORIES', ''), true),
+    'development_creative_profile_specializations' => json_decode((string) env('CU_DEVELOPMENT_CREATIVE_PROFILE_SPECIALIZATIONS', ''), true),
+    'development_creative_assessment_rubrics' => json_decode((string) env('CU_DEVELOPMENT_CREATIVE_ASSESSMENT_RUBRICS', ''), true),
     'development_doran_accounts' => json_decode((string) env('CU_DEVELOPMENT_DORAN_ACCOUNTS', ''), true),
 
     /*

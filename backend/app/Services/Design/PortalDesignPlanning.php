@@ -14,7 +14,7 @@ final class PortalDesignPlanning
 
     public function __construct(private DesignCapacity $capacity, private PortalAccountAccess $accounts) {}
 
-    public function estimate(int $designer, string $category, ?int $request = null, bool $reserving = false): array
+    public function estimate(int $designer, string $category, ?int $request = null, bool $reserving = false, ?array $accepted = null): array
     {
         $calendar = config('app.development_design_calendar');
         abort_unless(is_array($calendar) && is_array($calendar['categories'] ?? null) && is_array($calendar['holidays'] ?? null), 503, 'Design planning is not configured.');
@@ -25,6 +25,7 @@ final class PortalDesignPlanning
             || ! $this->accounts->activeAccounts()->where('users.id', $designer)->whereIn('user_roles.role', PortalDesignRequestAccess::DESIGNER_ROLES)->exists()) {
             throw ValidationException::withMessages(['designer_id' => 'The Designer or category is unavailable.']);
         }
+        $policy = ($accepted ?? []) + $policy;
 
         $now = CarbonImmutable::now('Asia/Jakarta');
         $start = $now->startOfDay();
@@ -85,6 +86,11 @@ final class PortalDesignPlanning
             foreach ($rows as $row) {
                 $booked[$row->work_date] = ($booked[$row->work_date] ?? 0) + $row->minutes;
             }
+        }
+
+        foreach (DB::table('design_milestone_allocations')->where('designer_id', $designer)->where('work_date', '>=', $start)
+            ->whereNull('released_at')->when($lock, fn (Builder $query) => $query->lockForUpdate())->get(['work_date', 'minutes']) as $row) {
+            $booked[$row->work_date] = ($booked[$row->work_date] ?? 0) + $row->minutes;
         }
 
         return $booked;

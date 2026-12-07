@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\CreativeReportPdf;
 use App\Services\FixturePortalPrincipal;
-use App\Services\FixtureReportPdf;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -120,7 +120,7 @@ final class FixtureAssessmentController
     {
         $report = $this->detailProjection($request, $member, $period);
 
-        return response(FixtureReportPdf::render($report), headers: ['Content-Type' => 'application/pdf',
+        return response(CreativeReportPdf::render($report), headers: ['Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="creative-report.pdf"', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 

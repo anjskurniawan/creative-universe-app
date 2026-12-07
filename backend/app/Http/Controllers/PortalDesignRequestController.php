@@ -63,6 +63,9 @@ final class PortalDesignRequestController
             if ($existing !== null) {
                 return $this->result($this->find($existing));
             }
+            abort_if(DB::table('design_handoffs as handoffs')->join('design_requests as tasks', 'tasks.id', '=', 'handoffs.design_request_id')
+                ->join('design_request_drafts as owners', 'owners.id', '=', 'tasks.draft_id')->where('owners.user_id', $owner)
+                ->whereNotNull('handoffs.confirmed_at')->whereNull('handoffs.stars')->exists(), 409, 'Rate the completed Design task before submitting a new request.');
             $id = $this->briefs->newRequest($row, $owner);
 
             return $this->result($this->find($id), 201);
@@ -179,6 +182,60 @@ final class PortalDesignRequestController
         });
     }
 
+    public function requestTargetChange(Request $request, int $design): JsonResponse
+    {
+        return $this->sessions->transaction($request, function (array $current) use ($request, $design): JsonResponse {
+            $owner = $this->owner($current);
+            $task = $this->find($design, lock: true);
+            abort_unless($task->user_id === $owner, 404);
+            $input = $request->validate([
+                'key' => ['required', 'uuid'], 'requested_date' => ['required', 'date_format:Y-m-d'], 'reason' => ['required', 'string', 'max:2000'],
+            ]);
+            $changes = DB::table('design_target_changes')->where('design_request_id', $design);
+            $key = strtolower($input['key']);
+            $existing = (clone $changes)->where('action_key', $key)->first();
+            if ($existing !== null) {
+                abort_unless($existing->requested_date === $input['requested_date'] && $existing->reason === $input['reason'], 409);
+
+                return response()->json(['id' => $existing->id, 'status' => $existing->status, 'previous_target' => $existing->previous_target]);
+            }
+            abort_unless($task->status === 'queued' && $task->accepted_at !== null && $task->target_date !== null, 409);
+            abort_if($task->target_date === $input['requested_date'] || (clone $changes)->where('status', 'pending')->exists(), 409);
+            $id = DB::table('design_target_changes')->insertGetId([
+                'design_request_id' => $design, 'requested_by' => $owner, 'action_key' => $key, 'previous_target' => $task->target_date,
+                'requested_date' => $input['requested_date'], 'reason' => $input['reason'], 'created_at' => now(),
+            ]);
+
+            return response()->json(['id' => $id, 'status' => 'pending', 'previous_target' => $task->target_date], 201);
+        });
+    }
+
+    public function decideTargetChange(Request $request, int $design, int $change): JsonResponse
+    {
+        return $this->sessions->transaction($request, function (array $current) use ($request, $design, $change): JsonResponse {
+            abort_unless($current['state'] === 'completed' && in_array($current['role'], ['manager', 'spv'], true), 403);
+            $decision = $request->validate(['decision' => ['required', 'in:approved,rejected']])['decision'];
+            $task = $this->find($design, lock: true);
+            $row = DB::table('design_target_changes')->where(['id' => $change, 'design_request_id' => $design])->first();
+            abort_if($row === null, 404);
+            $actor = $current['user']->id;
+            if ($row->status !== 'pending') {
+                abort_unless($row->status === $decision && $row->decided_by === $actor, 409);
+
+                return response()->json(['id' => $change, 'status' => $decision]);
+            }
+            if ($decision === 'approved') {
+                abort_unless($task->status === 'queued' && $task->target_date === $row->previous_target, 409);
+                $lastReserved = DB::table('design_request_allocations')->where('design_request_id', $design)->max('work_date');
+                abort_if($lastReserved === null || $row->requested_date < $lastReserved, 409, 'The new target would require a different allocation.');
+                DB::table('design_requests')->where('id', $design)->update(['target_date' => $row->requested_date]);
+            }
+            DB::table('design_target_changes')->where('id', $change)->update(['status' => $decision, 'decided_by' => $actor, 'decided_at' => now()]);
+
+            return response()->json(['id' => $change, 'status' => $decision]);
+        });
+    }
+
     public function accept(Request $request, int $design): JsonResponse
     {
         return $this->sessions->transaction($request, function (array $current) use ($request, $design): JsonResponse {
@@ -263,11 +320,15 @@ final class PortalDesignRequestController
 
     private function result(object $row, int $status = 200, array $extra = []): JsonResponse
     {
+        $ratedDesign = DB::table('design_replacement_proposals')->where('original_design_id', $row->id)->whereNotNull('replacement_design_id')
+            ->latest('id')->value('replacement_design_id') ?? $row->id;
+
         return response()->json([
             'id' => $row->id, 'status' => $row->status, 'brief_version' => $row->brief_version, 'title' => $row->title, 'brief' => $row->brief,
             'reference_links' => json_decode($row->reference_links ?? '[]', true, flags: JSON_THROW_ON_ERROR),
             'mode' => $row->mode, 'requested_date' => $row->requested_date, 'target_date' => $row->target_date,
             'designer_id' => $row->designer_id, 'category_code' => $row->category_code, 'conversation_id' => $row->conversation_id,
+            'rating' => DB::table('design_handoffs')->where('design_request_id', $ratedDesign)->value('stars'),
         ] + $extra, $status);
     }
 }
