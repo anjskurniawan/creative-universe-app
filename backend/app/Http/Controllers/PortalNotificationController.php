@@ -63,34 +63,48 @@ final class PortalNotificationController
                 ->first(['notifications.type', 'notifications.target']);
             abort_if($item === null, 404);
             $own->whereNull('read_at')->update(['read_at' => now()]);
-            $destination = match ($item->type) {
-                PortalNotificationStore::APPLICATION_SUBMITTED => in_array($current['role'], PortalSession::CREATIVE_LEADERS, true)
-                    ? route('portal.creative-approvals', absolute: false) : null,
-                PortalNotificationStore::APPLICATION_APPROVED => (string) $current['user']->id === $item->target
-                    ? route('portal.home', absolute: false) : null,
-                PortalNotificationStore::LOGIN_TICKET_ASSIGNED => $this->loginTickets->canReview($current)
-                    && $this->loginTickets->query($current)->where('reference', $item->target)->exists()
-                    ? route('portal.support.login-detail', ['reference' => $item->target], false) : null,
-                PortalNotificationStore::DIRECT_MESSAGE, PortalNotificationStore::DESIGN_MESSAGE => $this->messages->member($current, (int) $item->target) !== null
-                    ? route('portal.messages.history', ['conversation' => $item->target], false) : null,
-                PortalNotificationStore::DESIGN_BRIEF_READY, PortalNotificationStore::DESIGN_BRIEF_RETURNED, PortalNotificationStore::DESIGN_BRIEF_ACCEPTED,
-                PortalNotificationStore::DESIGN_OUTPUT_READY, PortalNotificationStore::DESIGN_OUTPUT_DECIDED,
-                PortalNotificationStore::DESIGN_CANCELLED, PortalNotificationStore::DESIGN_CANCELLATION_REJECTED => $this->design
-                    ->visible($current)->where('requests.id', $item->target)->exists()
-                    ? route('portal.design.requests.show', ['design' => $item->target], false) : null,
-                PortalNotificationStore::RETAIL_KV_UPDATED => app(PortalRetailKvController::class)->canView($current, (int) $item->target)
-                    ? route('portal.retail.tasks.show', ['task' => $item->target], false) : null,
-                PortalNotificationStore::SUPPORT_UPDATED => DB::table('support_tickets')->where('id', $item->target)
-                    ->where(fn ($query) => $query->where('reporter_user_id', $current['user']->id)
-                        ->when(in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true), fn ($query) => $query->orWhereNotNull('id')))->exists()
-                    ? '/api/portal/support/tickets/'.$item->target : null,
-                default => null,
-            };
+            $destination = $this->destination($current, $item);
 
             return $destination === null
                 ? response()->json(['code' => 'target_unavailable'], 404)
                 : response()->json(['destination' => $destination]);
         });
+    }
+
+    public function resumeDestination(array $current, int $notification): ?string
+    {
+        $item = $this->inbox($current)->where('notification_id', $notification)
+            ->join('notifications', 'notifications.id', '=', 'notification_recipients.notification_id')
+            ->first(['notifications.type', 'notifications.target']);
+
+        return $item === null ? null : $this->destination($current, $item);
+    }
+
+    private function destination(array $current, object $item): ?string
+    {
+        return match ($item->type) {
+            PortalNotificationStore::APPLICATION_SUBMITTED => in_array($current['role'], PortalSession::CREATIVE_LEADERS, true)
+                ? route('portal.creative-approvals', absolute: false) : null,
+            PortalNotificationStore::APPLICATION_APPROVED => (string) $current['user']->id === $item->target
+                ? route('portal.home', absolute: false) : null,
+            PortalNotificationStore::LOGIN_TICKET_ASSIGNED => $this->loginTickets->canReview($current)
+                && $this->loginTickets->query($current)->where('reference', $item->target)->exists()
+                ? route('portal.support.login-detail', ['reference' => $item->target], false) : null,
+            PortalNotificationStore::DIRECT_MESSAGE, PortalNotificationStore::DESIGN_MESSAGE => $this->messages->member($current, (int) $item->target) !== null
+                ? route('portal.messages.history', ['conversation' => $item->target], false) : null,
+            PortalNotificationStore::DESIGN_BRIEF_READY, PortalNotificationStore::DESIGN_BRIEF_RETURNED, PortalNotificationStore::DESIGN_BRIEF_ACCEPTED,
+            PortalNotificationStore::DESIGN_OUTPUT_READY, PortalNotificationStore::DESIGN_OUTPUT_DECIDED,
+            PortalNotificationStore::DESIGN_CANCELLED, PortalNotificationStore::DESIGN_CANCELLATION_REJECTED => $this->design
+                ->visible($current)->where('requests.id', $item->target)->exists()
+                ? route('portal.design.requests.show', ['design' => $item->target], false) : null,
+            PortalNotificationStore::RETAIL_KV_UPDATED => app(PortalRetailKvController::class)->canView($current, (int) $item->target)
+                ? route('portal.retail.tasks.show', ['task' => $item->target], false) : null,
+            PortalNotificationStore::SUPPORT_UPDATED => DB::table('support_tickets')->where('id', $item->target)
+                ->where(fn ($query) => $query->where('reporter_user_id', $current['user']->id)
+                    ->when(in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true), fn ($query) => $query->orWhereNotNull('id')))->exists()
+                ? '/api/portal/support/tickets/'.$item->target : null,
+            default => null,
+        };
     }
 
     public function authorizeChannel(Request $request): JsonResponse

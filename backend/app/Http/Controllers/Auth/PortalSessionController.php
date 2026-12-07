@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Http\Controllers\PortalNotificationController;
 use App\Models\User;
 use App\Services\Design\PortalDesignRequestAccess;
 use App\Services\DevelopmentAdminIdentity;
 use App\Services\Doran\DoranAccounts;
 use App\Services\Doran\DoranLoginPort;
+use App\Services\Messages\PortalMessageAccess;
 use App\Services\Portal\PortalAccountAccess;
 use App\Services\Portal\PortalSession;
 use App\Services\PortalDeviceSessions;
@@ -126,6 +128,13 @@ final class PortalSessionController
     public function home(Request $request): JsonResponse
     {
         $current = $this->sessions->current($request);
+        $target = $request->validate([
+            'target_type' => ['sometimes', 'required', 'in:support_ticket,notification,conversation,design_request'],
+            'target_id' => ['required_with:target_type', 'integer', 'min:1'],
+        ]);
+        if ($current['state'] !== 'completed' && isset($target['target_type'])) {
+            return response()->json(['resume' => ['status' => 'onboarding_required']]);
+        }
         abort_unless($current['state'] === 'completed', 403);
 
         $home = [
@@ -204,6 +213,24 @@ final class PortalSessionController
                 ->orderBy('requests.id')->limit(25)->get(['requests.id', 'requests.status', 'briefs.title'])
                 ->map(fn (object $task) => ['module' => 'design', 'id' => $task->id, 'title' => $task->title, 'status' => $task->status,
                     'destination' => route('portal.design.requests.show', ['design' => $task->id], false)]);
+        }
+
+        if (isset($target['target_type'])) {
+            $id = (int) $target['target_id'];
+            $destination = match ($target['target_type']) {
+                'notification' => app(PortalNotificationController::class)->resumeDestination($current, $id),
+                'conversation' => app(PortalMessageAccess::class)->canRead($current, $id)
+                    ? route('portal.messages.history', ['conversation' => $id], false) : null,
+                'design_request' => app(PortalDesignRequestAccess::class)->visible($current)->where('requests.id', $id)->exists()
+                    ? route('portal.design.requests.show', ['design' => $id], false) : null,
+                'support_ticket' => DB::table('support_tickets')->where('id', $id)
+                    ->where(fn ($query) => $query->where('reporter_user_id', $current['user']->id)
+                        ->when(in_array($current['role'], ['admin', ...PortalSession::CREATIVE_LEADERS], true), fn ($query) => $query->orWhereNotNull('id')))->exists()
+                    ? '/api/portal/support/tickets/'.$id : null,
+            };
+            $home['resume'] = $destination !== null
+                ? ['status' => 'available', 'destination' => $destination, 'method' => 'GET']
+                : ['status' => 'unavailable'];
         }
 
         return response()->json($home);
